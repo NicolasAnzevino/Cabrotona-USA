@@ -7323,16 +7323,16 @@ window.addEventListener('keydown', e => {
     return;
   }
   if (S.mode === 'menu' && S.cs) {
-    if (e.code === 'Escape') { S.cs = null; selMusicStop(); mmOpen(); return; }   // atrás: vuelve al menú principal
+    if (e.code === 'Escape') { if (S.cs.state !== 'chosen') { S.cs = null; selMusicStop(); mmOpen(); } e.preventDefault(); return; }   // ya elegida la pista: no se puede cancelar   // atrás: vuelve al menú principal
     if (e.repeat) return;
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') { csMove(-1); e.preventDefault(); return; }
     if (e.code === 'ArrowRight' || e.code === 'KeyD') { csMove(1); e.preventDefault(); return; }
     if (e.code === 'Enter' || e.code === 'NumpadEnter' || e.code === 'Space') { csChoose(false); e.preventDefault(); return; }
     return;
   }
-  if (S.mode === 'menu' && S.gs) { if (e.code === 'Enter' || e.code === 'NumpadEnter') { if (!S.gs.multiplayer) { S.gs = null; startRace(); } } e.preventDefault(); return; }
+  if (S.mode === 'menu' && S.gs) { e.preventDefault(); return; }   // GENTLEMEN, START YOUR ENGINES: no se saltea ni se cancela
   if (S.mode === 'menu' && S.ms) {
-    if (e.code === 'Escape') { closeSelect(); return; }
+    if (e.code === 'Escape') { if (S.ms.state !== 'chosen') closeSelect(); e.preventDefault(); return; }   // ya elegido el auto: no se puede cancelar
     if (e.repeat) return;
     if (e.code === 'ArrowLeft' || e.code === 'KeyA') { msMove(-1); e.preventDefault(); return; }
     if (e.code === 'ArrowRight' || e.code === 'KeyD') { msMove(1); e.preventDefault(); return; }
@@ -7484,7 +7484,7 @@ $('tPause').addEventListener('click', () => keySim(KEY_BINDS.pause[0]));
 $('tBackBtn').addEventListener('click', () => keySim('Escape'));
 function touchUiSync() {
   const r = (S.mode === 'race' || S.mode === 'countdown') && !S.pm && !S.optionsOpen && !S.rk && !S.mpr;
-  const m = S.mode === 'menu' && !!(S.sel || S.mpe) && !S.rk && !S.gs;
+  const m = S.mode === 'menu' && !!(S.sel || S.mpe) && !S.rk && !S.gs && !(S.cs && S.cs.state === 'chosen') && !(S.ms && S.ms.state === 'chosen');
   const b = document.body; if (b.classList.contains('racing') !== r) b.classList.toggle('racing', r); if (b.classList.contains('inmenu') !== m) b.classList.toggle('inmenu', m);
 }
 if (window.matchMedia && matchMedia('(pointer: coarse)').matches) {
