@@ -453,6 +453,13 @@ body.cabinet-on.cabinet-race-leader .cabinet-leader-glow {
   .tmisc.race, .tmisc.back { top: calc(var(--ft) + var(--fh) + 14px); }
 }
 </style>
+<style id="fit-any-resolution">
+/* El juego (y el cabinet) se escalan a la ventana: mismo encuadre que en 1366x768 a cualquier resolución.
+   --gw lo calcula fitStage() según el tamaño de la ventana; el celular conserva sus propios estilos. */
+@media not all and (pointer:coarse) {
+  .shell { max-width:none; width:var(--gw, min(100vw, calc(100dvh * 16 / 9))); }
+}
+</style>
 <main class="shell">
   <div class="cabinet-stage" id="cabinetStage">
 
@@ -567,7 +574,7 @@ __fontsReady.then(() => {
 const TAU = Math.PI * 2;
 const HALF = 15, WALL = 16.6, CAR_L = 4.9, CAR_WD = 2.1;
 const MAXV = 83.3, ACC = 19, BRAKE = 36;
-let LAPS = 4; const START_TIME = 64, BONUS = 48, NCARS = 19;
+let LAPS = 4; const START_TIME = 50, BONUS = 40, NCARS = 19;
 const MP_LAPS = 4; // BEGINNER en multijugador: cuatro vueltas, igual que Arcade
 const GM = [26, 47, 65, 83.3];
 const GA = [2.2, 1.5, 1.15, 0.95];
@@ -578,19 +585,20 @@ const PACE = 34, CD_TOTAL = 3.12, CD_A = 1.93;
 const PCEL = '#2b90e8', PYEL = '#ffc61a';   // celeste (automático) / amarillo (manual) del #41
 let PBLUE = PCEL;
 /* Free Mode: 10 autos (5 pares automático/manual). Aceleración y agarre por letra (A = el mejor) y una velocidad máxima distinta por par. */
+let MAN_K = 1.03;   // bonus de velocidad máxima del manual
 const ACC_K = { A: 1.4, B: 1.0, C: 0.8, D: 0.62 }, GRIP_K = { A: 1.22, B: 1.1, C: 1.0, D: 0.93 };
 const mkCar = o => Object.assign({ tag: 'HORNET', side: '#d82129', edge: '#e2222d', body: 0xd7212c, dark: false, ink: null, vK: 1 }, o);
 const CARS = [
-  mkCar({ trans: 'auto', acc: 'B', grip: 'C', top: PCEL }),
-  mkCar({ trans: 'manual', acc: 'B', grip: 'C', top: PYEL, dark: true }),
-  mkCar({ trans: 'auto', acc: 'A', grip: 'A', vK: 0.94, top: '#2f66ff', side: '#2250d8', edge: '#1739a3', body: 0x2250d8, ink: '#ffffff' }),
-  mkCar({ trans: 'manual', acc: 'A', grip: 'A', vK: 0.94, top: '#f03030', side: '#c8141c', edge: '#8f0c12', body: 0xc8141c, dark: true, ink: '#ffffff' }),
-  mkCar({ trans: 'auto', acc: 'A', grip: 'D', vK: 1.07, top: '#2fcf5a', side: '#1fa845', edge: '#14732f', body: 0x1fa845, ink: '#ffffff' }),
-  mkCar({ trans: 'manual', acc: 'A', grip: 'D', vK: 1.07, top: '#ff7bbf', side: '#e8479a', edge: '#b02b72', body: 0xe8479a, dark: true, ink: '#3a0a28' }),
+  mkCar({ trans: 'auto', acc: 'B', grip: 'C', vK: 1.035, top: PCEL }),
+  mkCar({ trans: 'manual', acc: 'B', grip: 'C', vK: 1.035, top: PYEL, dark: true }),
+  mkCar({ trans: 'auto', acc: 'A', grip: 'A', vK: 0.985, top: '#2f66ff', side: '#2250d8', edge: '#1739a3', body: 0x2250d8, ink: '#ffffff' }),
+  mkCar({ trans: 'manual', acc: 'A', grip: 'A', vK: 0.985, top: '#f03030', side: '#c8141c', edge: '#8f0c12', body: 0xc8141c, dark: true, ink: '#ffffff' }),
+  mkCar({ trans: 'auto', acc: 'A', grip: 'D', vK: 1.0, top: '#2fcf5a', side: '#1fa845', edge: '#14732f', body: 0x1fa845, ink: '#ffffff' }),
+  mkCar({ trans: 'manual', acc: 'A', grip: 'D', vK: 1.0, top: '#ff7bbf', side: '#e8479a', edge: '#b02b72', body: 0xe8479a, dark: true, ink: '#3a0a28' }),
   mkCar({ trans: 'auto', acc: 'B', grip: 'B', vK: 1.02, top: '#30333b', side: '#1c1e24', edge: '#0c0d10', body: 0x1c1e24, ink: '#ffffff' }),
   mkCar({ trans: 'manual', acc: 'B', grip: 'B', vK: 1.02, top: '#ff9a2e', side: '#ee7a0c', edge: '#b55608', body: 0xee7a0c, dark: true, ink: '#1a1208' }),
-  mkCar({ trans: 'auto', acc: 'C', grip: 'B', vK: 1.06, top: '#35a0f0', side: '#2b90e8', edge: '#1f6fb8', body: 0x2b90e8, ink: '#06203d' }),
-  mkCar({ trans: 'manual', acc: 'C', grip: 'B', vK: 1.06, top: '#ffd21f', side: '#ffc61a', edge: '#d9a100', body: 0xffc61a, dark: true, ink: '#2a1c00' })
+  mkCar({ trans: 'auto', acc: 'C', grip: 'B', vK: 1.055, top: '#35a0f0', side: '#2b90e8', edge: '#1f6fb8', body: 0x2b90e8, ink: '#06203d' }),
+  mkCar({ trans: 'manual', acc: 'C', grip: 'B', vK: 1.055, top: '#ffd21f', side: '#ffc61a', edge: '#d9a100', body: 0xffc61a, dark: true, ink: '#2a1c00' })
 ];
 /* Colores/numeros fijos para los ocho participantes. El numero corresponde
    al asiento al entrar en una sala, NO a la posicion actual en pista. */
@@ -827,7 +835,12 @@ function pitEnter(dt) {
     P.d >= PIT.sep + CAR_WD / 2 + 0.28 && P.v >= 0 && Math.cos(P.psi) > 0.55;
   P.pitDwell = alreadyInPit ? (P.pitDwell || 0) + (dt || 1 / 60) : 0;
   if (P.pitDwell >= 0.16) {
-    P.pit = { st: 'in', t: 0, r0: r, d0: P.d, vNew: P.v, vPrev: P.v, repaired: false };
+    // Una vuelta completa acumulada en los ángulos es visualmente idéntica,
+    // pero confundía el servo del pit (intentaba girar 360° para buscar cero).
+    // Normalizamos el ángulo SIN cambiar hacia dónde está mirando el coche.
+    P.psi = Math.atan2(Math.sin(P.psi), Math.cos(P.psi));
+    P.phi = P.psi + Math.atan2(Math.sin(P.phi - P.psi), Math.cos(P.phi - P.psi));
+    P.pit = { st: 'in', t: 0, r0: r, d0: P.d, vNew: P.v, vPrev: P.v, repaired: false, heading: clamp(P.psi, -0.20, 0.20) };
     P.pitLap = P.lapsDone;
     P.pitServiceDist = P.dist;
     P.pitDwell = 0; P.pitBypass = false;
@@ -914,9 +927,16 @@ function pitDrive(dt) {   // control automático dentro del pit: devuelve el inp
     // Referencia siempre calculada desde la POSICIÓN ACTUAL, no desde d0:
     // evita sobrecorrecciones si entra cruzado o pegado al borde del carril.
     // El volante mueve el auto de forma física; no tocamos P.d ni P.dist.
-    const approach = clamp(gap * 0.58, 9.0, 29);
-    const desired = Math.atan2(offset, approach);
-    q.heading = clamp(desired - 0.16 * P.psi, -0.25, 0.25);
+    // El ángulo se reparte en un tramo largo (según la velocidad) y cambia de a poco: sin volantazo al tomar el control.
+    // Se corrige la velocidad lateral deseada (proporcional al desvío) y se amortigua con la trayectoria real: sin sobrepasar el carril.
+    // Buscar el centro ANTES de llegar al box, incluso entrando por el
+    // extremo derecho. La referencia es una dirección de avance, no un giro
+    // de carrocería que pueda acumular varias vueltas.
+    const correction = clamp(1.05 * offset, -5.4, 5.4);
+    const desired = Math.atan2(correction, Math.max(P.v, 7));
+    const hTar = clamp(desired, -0.23, 0.23);
+    if (q.heading === undefined) q.heading = clamp(P.psi, -0.20, 0.20);
+    q.heading += clamp(hTar - q.heading, -0.82 * dt, 0.82 * dt);
     // Protección del separador y del muro exterior (margen real del auto).
     const lo = PIT.sep + CAR_WD / 2 + 0.55;
     const hi = PIT.out - CAR_WD / 2 - 0.55;
@@ -924,12 +944,20 @@ function pitDrive(dt) {   // control automático dentro del pit: devuelve el inp
     if (P.d > hi - 0.30) q.heading = Math.min(q.heading, -0.085);
     // Frenada anticipada + alineación: llegar lento, centrado y casi recto.
     // A máxima velocidad queda espacio para frenar tras detectar la entrada.
-    vt = Math.min(PL, Math.sqrt(2 * 4.8 * Math.max(0, gap)));
+    // Frenada progresiva: lejos del box se llega más rápido (hasta 44 m/s) y la desaceleración se reparte; cerca vuelve a ser suave.
+    const aBrk = lerp(4.8, 6.4, clamp((gap - 25) / 60, 0, 1));
+    vt = Math.min(Math.max(PL, 44), Math.sqrt(2 * aBrk * Math.max(0, gap)));
     if (Math.abs(offset) > 2.7) vt = Math.min(vt, 12);
     else if (Math.abs(offset) > 0.65) vt = Math.min(vt, 17);
-    if (gap < 15 && Math.abs(offset) > 0.25) vt = Math.min(vt, 6.5);
-    if (gap < 4) vt = Math.min(vt, 3.7);
-    if (gap <= 0.70 && Math.abs(offset) > 0.17) vt = Math.min(vt, 2.1);
+    if (gap < 15 && Math.abs(offset) > 0.25) vt = Math.min(vt, 8);
+    if (gap < 4) vt = Math.min(vt, 4.4);
+    // Si todavía está torcido o contra la derecha, NO frenar hasta cero:
+    // a cero el modelo no puede orientar las ruedas y quedaba en PIT IN
+    // indefinidamente. Mantener un avance corto para acabar de alinearse;
+    // si pasa el garage, pitAfter aborta la maniobra sin teletransportarlo.
+    const misaligned = Math.abs(offset) > 0.24 ||
+      Math.abs(P.psi) > 0.14 || Math.abs(P.phi) > 0.28;
+    if (gap < 9 && (misaligned || gap < -0.70)) vt = Math.max(vt, 4.6);
   } else if (q.st === 'out') {
     // Incorporación con dirección física: trayectoria en arco más larga y suave,
     // sin deslizar el coche de costado al devolver el control.
@@ -944,8 +972,10 @@ function pitDrive(dt) {   // control automático dentro del pit: devuelve el inp
   const fa = frameAt(P.dist + P.v * 0.5), ka = fa.k, maxTurn = 30 / Math.max(P.v, 12);
   const want = q.st === 'out'
     ? -ka * P.v + 2.9 * (q.heading - P.phi) + 0.65 * (q.heading - P.psi)
-    : -ka * P.v + 3.0 * (q.heading - P.phi) + 0.90 * (q.heading - P.psi);
-  const dv = vt - P.v, a = dv > 0 ? ((q.st === 'out' && r >= PIT.ex0) ? 15 : 11) : (q.st === 'in' ? 36 : 28);
+    : -ka * P.v + 1.9 * (q.heading - P.phi) + 1.3 * (q.heading - P.psi);
+  // Al entrar, la desaceleración es la necesaria (más un margen) y no un frenazo de golpe.
+  const gapIn = q.st === 'in' ? Math.max(PIT.box - r, 3) : 0;
+  const dv = vt - P.v, a = dv > 0 ? ((q.st === 'out' && r >= PIT.ex0) ? 15 : 11) : (q.st === 'in' ? clamp(1.25 * P.v * P.v / (2 * gapIn), 9, 36) : 28);
   q.vPrev = P.v; q.vNew = Math.max(0, P.v + clamp(dv, -a * dt, a * dt));
   return { gas: dv > 0.5, brake: dv < -3, steer: clamp(want / maxTurn, -1, 1) };
 }
@@ -960,18 +990,18 @@ function pitAfter(dt) {   // después de stepPlayer: fija la velocidad, avanza l
     // Parar solo cuando de verdad está al lado del box. No se reajusta ninguna
     // coordenada: ni longitudinal ni lateral. Si llegó mal y pasó el garage,
     // cancelar el servicio en ese mismo carril (jamás reaparecer en el box).
-    if (gap <= 0.60 && gap >= -1.10 && err < 0.36 && yaw < 0.12 && P.v < 5.5) {
+    if (gap <= 0.60 && gap >= -1.10 && err < (P.v < 1.5 ? 0.8 : 0.36) && yaw < (P.v < 1.5 ? 0.2 : 0.12) && P.v < 5.5) {
       P.v = 0; q.vNew = 0; q.st = 'stop'; q.t = 0; PIT.TT = 0; PIT.lastT = -1;
-      P.psi = 0; P.phi = 0; P.steer = 0; P.acc = 0; P.braking = true;
-    } else if (gap < -2.5) {
+      P.steer = 0; P.acc = 0; P.braking = true;   // la carrocería se endereza suave durante la parada (sin giro de golpe)
+    } else if (gap < -1.10) {
       // Aproximación fallida: devuelve el manejo sin service ni teletransporte.
       pitAbort();
       S.pitTail = S.pitW || 0;
     }
   } else if (q.st === 'stop') {
     q.t += dt; PIT.TT = q.t; P.v = 0; q.vNew = 0; P.acc = 0; P.braking = true; P.thr = 0;
-    // No desplazar la carrocería durante la reparación: ya quedó alineada.
-    P.psi = 0; P.phi = 0; P.steer = 0;
+    // Sin desplazar el auto: solo se acomoda el ángulo de a poco (nunca de golpe).
+    { const k = Math.exp(-5 * dt); P.psi *= k; P.phi *= k; P.steer = 0; }
     if (!q.repaired && q.t >= 2.7) {   // el auto queda como nuevo: se arregla la carrocería
       q.repaired = true; P.damage = 0; P.damageSide = 1; P.damagePulse = 0; P.crash = 0; P.damageCD = 0;
       for (const k in P.dmg) P.dmg[k] = 0;
@@ -1070,6 +1100,8 @@ function resetPlayer() {
 }
 function makeCars() {
   cars = [];
+  const packLvl = [];   // ritmo de cada pelotón (grupos de 4 autos vecinos en la grilla); se sortea en cada carrera
+  for (let k = 0; k <= Math.floor((NCARS - 1) / 4); k++) packLvl.push(0.5 * (k / Math.max(1, Math.floor((NCARS - 1) / 4))) + 0.5 * Math.random());
   for (let i = 0; i < NCARS; i++) {
     // Filas dobles NASCAR: 19 rivales por delante del #41, empezando con un auto a su izquierda.
     // Dos hileras, separación entre filas suficiente para arrancar sin choques artificiales.
@@ -1085,10 +1117,112 @@ function makeCars() {
       num: NUMS[(i * 5) % NUMS.length], spons: SPONS[(i * 7) % SPONS.length], tag: TAGS[(i * 3) % TAGS.length], ddt: 0,
       skill: 0.965 + Math.random() * 0.07, err: 0.35 + Math.random() * 1.5, mistakeT: 25 + Math.random() * 300, brakeCD: 30 + Math.random() * 300, brakeT: 0, mistake: 0, safe: 0, tumble: 0, sv: 0
     });
+    assignPersona(cars[cars.length - 1], i, packLvl);
+  }
+  assignChaos();
+}
+/* ---- Pilotos NPC con personalidad (solo Arcade/Free; en multiplayer los CPU siguen siendo determinísticos) ----
+   ace: rápido y prolijo · agresivo: va al límite, pega y se equivoca · parejo: constante · novato: lento y con errores.
+   lat = aceleración lateral que se anima a usar en curva (el límite de agarre que usan es 34), brk = cuánto frena, lineSk = cuánto sigue la trazada. */
+const PERSONAS = [
+  { t: 'ace',   w: 0.15, paceAdj: 0.024,  lat: 35.0, brk: 25, err: 0.35, lineSk: 0.85, rb: 1.0, ev: 1.0, dfn: 0.98 },
+  { t: 'agr',   w: 0.25, paceAdj: 0.010,  lat: 36.0, brk: 27, err: 1.25, lineSk: 0.60, rb: 1.1, ev: 0.8, dfn: 0.9 },
+  { t: 'par',   w: 0.40, paceAdj: 0,      lat: 32.5, brk: 22, err: 0.65, lineSk: 0.50, rb: 1.0, ev: 1.05, dfn: 0.8 },
+  { t: 'nov',   w: 0.20, paceAdj: -0.030, lat: 27.0, brk: 17, err: 1.70, lineSk: 0.25, rb: 0.9, ev: 1.15, dfn: 0.5 }
+];
+function assignPersona(c, i, packLvl) {
+  let x = Math.random(), T = PERSONAS[2];
+  for (const p of PERSONAS) { if (x < p.w) { T = p; break; } x -= p.w; }
+  const j = () => 0.92 + Math.random() * 0.16;
+  c.pers = { t: T.t, lat: T.lat * j(), brk: T.brk * j(), lineSk: clamp(T.lineSk * j(), 0, 1), rb: T.rb, ev: T.ev * j(), dfn: T.dfn };
+  c.home = -9 + 18 * (((i * 7 + ((Math.random() * 5) | 0)) % 19) / 18); c.err = T.err * (0.8 + Math.random() * 0.4); c.ovT = 0; c.pk = Math.floor(i / 4); c.atk = 0;
+  if (!S.mp) {
+    // Todo el pelotón anda cerca del ritmo del jugador (antes los de adelante eran mucho más lentos y se los pasaba en la 1.ª vuelta).
+    // El orden de salida influye un poco y cada carrera mezcla quién es rápido.
+    const rank = packLvl ? packLvl[c.pk] : 0.5 * (i / (NCARS - 1)) + 0.5 * Math.random();
+    const ceil = 0.985 + 0.03 * (i / (NCARS - 1));
+    c.base = Math.min(clamp(0.972 + 0.045 * rank + T.paceAdj * 0.35 + (Math.random() - 0.5) * 0.008, 0.95, 1.018), ceil) * MAXV;
+    }
+}
+/* Caos: unos pocos NPC tienen un "incidente" programado (trompo, frenada brusca o cerrada al vecino), casi siempre en la 1.ª vuelta. */
+function assignChaos() {
+  if (S.mp) return;
+  const pool = cars.filter(c => c.i >= 1).sort(() => Math.random() - 0.5);
+  const kinds = ['blunder', 'brake', 'wide', 'wide', 'brake', 'blunder'];
+  const add = (c, at, kind) => { if (c) c.chaos = { at, kind: kind || kinds[(Math.random() * kinds.length) | 0], done: false }; };
+  add(pool[0], 380 + Math.random() * 1200);
+  add(pool[1], 1500 + Math.random() * 1300);
+  if (Math.random() < 0.65) add(pool[2], 880 + Math.random() * 70, 'wide');   // primera curva: se cierran entre vecinos
+  if (Math.random() < 0.6) add(pool[3], 3300 + Math.random() * 5000);          // 2.ª o 3.ª vuelta
+}
+function aiChaos(c) {
+  const ch = c.chaos; ch.done = true;
+  if (ch.kind === 'blunder') c.blunderArm = true;   // llega a la próxima curva fuerte sin frenar y se va al muro (nada de trompos sin causa)
+  else if (ch.kind === 'brake') npcBrakeEvent(c, 1.5 + Math.random() * 0.8);
+  else {
+    let nb = null, nd = 99;
+    for (const o of cars) { if (o === c || !o.run || o.unused) continue; const dl = Math.abs(o.d - c.d); if (Math.abs(cdiff(o.dist - c.dist)) < 25 && dl < 9 && dl < nd) { nd = dl; nb = o; } }
+    c.sv = (nb ? (Math.sign(nb.d - c.d) || 1) : (Math.random() < 0.5 ? -1 : 1)) * 7.5; c.shoveT = 1.2; c.mistake = 0.9;
   }
 }
+/* Frenada sorpresiva de un NPC: el que viene pegado atrás se distrae un instante y puede llevárselo puesto. */
+function npcBrakeEvent(c, dur) {
+  c.brakeT = dur;
+  let nb = null, ng = 1e9;
+  for (const o of cars) {
+    if (o === c || !o.run || o.unused || o.tumble > 0) continue;
+    const g = cdiff(c.dist - o.dist);
+    if (g > 4 && g < 50 && Math.abs(o.d - c.d) < 2.6 && g < ng) { ng = g; nb = o; }
+  }
+  if (nb) { nb.dstr = 1.0 + Math.random() * 0.9; nb.dstrW = 4; }
+}
+/* Velocidad objetivo del NPC: crucero + frenada ANTICIPADA (mira la curva que viene) + trazada. */
+function aiCruise(c, k, dt) {
+  const p = c.pers, atk = c.atk || 0; let vt = Math.min(c.base * (c.skill || 1) * (1 + 0.025 * atk), MAXV * 1.01 * (1 + 0.01 * atk));   // atacado: acelera un poco
+  // Error de pilotaje: llega a una curva fuerte sin frenar (programado o al azar) y se abre hasta el muro.
+  const kAh = Math.abs(KK[Math.floor(wrap(c.dist + 170, L) / DS) % N]), kNow = Math.abs(k);
+  if (!c.blunderOn) {
+    if (kAh < 0.002) c.bSeen = false;
+    else if (kAh >= 0.005 && !c.bSeen) {
+      c.bSeen = true;
+      if (c.safe <= 0 && !(c.mistake > 0) && raceT > 10 && (c.blunderArm || Math.random() < 0.016 * c.err * (p.t === 'nov' ? 1.4 : 1))) { c.blunderOn = true; c.blunderArm = false; c.bCurve = false; }
+    }
+  }
+  if (c.blunderOn) {
+    if (kNow >= 0.0035) c.bCurve = true;
+    else if (c.bCurve && kNow < 0.0015) { c.blunderOn = false; c.bCurve = false; c.mistake = 1.2; c.lane = clamp(c.d, -10, 10); c.laneGoal = c.lane; }   // se salvó por poco
+    return Math.min(c.base * (c.skill || 1), MAXV);
+  }
+  const reach = c.v * c.v / (2 * p.brk) + 30;
+  for (let s = 8; s <= reach; s += 8) {
+    const kk = Math.abs(KK[Math.floor(wrap(c.dist + s, L) / DS) % N]);
+    if (kk < 0.0025) continue;
+    const lim = Math.sqrt(p.lat * (1 + 0.12 * atk) / kk) * 0.985, allow = Math.sqrt(lim * lim + 2 * p.brk * s);
+    if (allow < vt) vt = allow;
+  }
+  const ka = Math.abs(k);
+  if (ka >= 0.0025) vt = Math.min(vt, Math.sqrt(p.lat * (1 + 0.12 * atk) / ka) * 0.985);   // atacado: frena más tarde
+  // Pasarse del límite real en una curva: se abre hacia afuera, y si es mucho, trompea.
+  const trueLim = Math.sqrt(34 / Math.max(ka, 1e-4)) * 0.97;   // por encima de esto en una curva se van ancho
+  if (ka > 0.0035 && c.v > trueLim * 1.02) c.ovT += dt; else c.ovT = Math.max(0, c.ovT - dt * 2);
+  if (c.ovT > 0.6 && c.safe <= 0 && !(c.mistake > 0)) {
+    c.ovT = 0;
+    if (Math.random() < 0.22 * c.err) {
+      c.mistake = 0.9; c.sv = Math.sign(k) * (3 + Math.random() * 3); c.shoveT = 1;   // se va ancho (afuera de la curva)
+      if (c.v > trueLim * 1.05 && Math.random() < 0.40) npcCrash(c, 'spin');
+    }
+  }
+  if (c.mistake > 0) vt *= 0.93;   // levanta tras el susto
+  return vt;
+}
+function aiLine(c) {
+  // Trazada: se acerca al lado interno de la curva que viene (más cuanto mejor piloto).
+  const u = clamp(KK[Math.floor(wrap(c.dist + 35, L) / DS) % N] / 0.005, -1, 1);
+  if (c.lineJit === undefined) c.lineJit = (Math.random() - 0.5) * 6;   // cada piloto traza un poco distinto: no van todos por la misma línea
+  return clamp(c.lane * (1 - 0.12 * c.pers.lineSk) - u * (3.0 * c.pers.lineSk + c.lineJit * 0.5) + c.lineJit * 0.35 * (1 - Math.abs(u)), -10.5, 10.5);
+}
 function msg(text, color, dur) { msgs.push({ text, color: color || '#fff', t: dur || 2 }); if (msgs.length > 3) msgs.shift(); }
-const gearMax = g => g === 3 ? MAXV * ST.vK * (S.trans === 'manual' ? 1.05 : 1) : GM[g] * (1 + (ST.vK - 1) * 0.6);
+const gearMax = g => g === 3 ? MAXV * ST.vK * (S.trans === 'manual' ? MAN_K : 1) : GM[g] * (1 + (ST.vK - 1) * 0.6);
 
 /* ---------------------------------------------------------------------
    AUDIO
@@ -1382,7 +1516,8 @@ function tumbleAnim(st, dt, flip) {
     // La carrocería puede girar en el aire, pero al recuperar las ruedas
     // no debe iniciar un derrape artificial hacia un costado.
     const yawAir = Math.sin(Math.PI*clamp(time/flightTime,0,1));
-    st.phi = (st.phi0 || 0)*(1-clamp(time/.19,0,1))
+    const heading = st.tumBase || 0;
+    st.phi = heading + ((st.phi0 || 0) - heading)*(1-clamp(time/.19,0,1))
            + dir*(.10*yawAir);
 
     // NO cambiar st.d para recentrar el auto: era el origen de la
@@ -1435,11 +1570,15 @@ function tumbleStart(st, kind) {
   st.flip = 0; st.tumPitch = 0;
   st.crash = kind === 'flip' ? .8 : .5;
   st.tumDur = st.tumble; st.tumT = 0; st.phi0 = st.phi || 0; st.bn = 0; st.lift = 0;
+  // Con v positiva también se circula en reversa: lo indica psi ~= PI.
+  // Guardar ese sentido para no girar el vehículo hacia delante al aterrizar.
+  st.tumBase = Math.round((st.psi || 0) / Math.PI) * Math.PI;
   if (st === P) {
     if (kind === 'flip' && S.mode === 'race' && S.view !== 2 && S.crashView == null) {
       S.crashView = S.view; S.view = 2; applyView();
     }
     if (kind === 'flip') registerDamage(.54, Math.sign(P.d) || 1);
+    if (kind === 'flip' && S.mode === 'race') { P.dmg.fl = 1; P.dmg.fr = 1; }   // al volcar el capó queda chocado de AMBOS lados
     thump(kind === 'flip' ? .9 : .7);
     carBeep(kind === 'flip' ? 120 : 160, .45, 'sawtooth', .15);
   }
@@ -1458,6 +1597,8 @@ function stepPlayer(dt, inp) {
   if (P.damagePulse > 0) P.damagePulse = Math.max(0, P.damagePulse - dt);
   if (P.hitCD > 0) P.hitCD -= dt;
   if (P.wallT > 0) P.wallT -= dt;
+  if (P.wallFxCD > 0) P.wallFxCD -= dt;
+  if (P.hurtT > 0) P.hurtT -= dt;
   if (P.sideCD > 0) P.sideCD -= dt;
   if (P.shoveT > 0) P.shoveT -= dt;
   if (P.sv) { P.sv *= Math.exp(-5 * dt); if (Math.abs(P.sv) < 0.05) P.sv = 0; }   // velocidad lateral por empujones de otros autos
@@ -1474,16 +1615,18 @@ function stepPlayer(dt, inp) {
     // Una vez que las ruedas apoyan, el avance es longitudinal: no
     // transformamos el cabeceo/rebote visual en una patinada lateral.
     const onGround = flip && P.tumT >= daytonaFlightTime(P);
+    const heading = P.tumBase || 0;
     if (onGround) {
-      P.psi *= Math.exp(-12 * dt);
-      P.dist += P.v * dt / Math.max(0.3, 1 + k * P.d);
+      P.psi = heading + (P.psi - heading) * Math.exp(-12 * dt);
+      // Al caer en reversa se sigue retrocediendo, NO se avanza hacia meta.
+      P.dist += P.v * Math.cos(heading) * dt / Math.max(0.3, 1 + k * P.d);
     } else {
-      P.psi += (0 - P.psi) * dt * 1.5 + k * P.v * dt;
+      P.psi += (heading - P.psi) * dt * 1.5 + k * P.v * Math.cos(heading) * dt;
       advance(P, dt);
     }
     P.d = clamp(P.d, -(WALL - 1.1), WALL - 1.1);
     P.thr = 0; P.braking = false;
-    if (P.tumble <= 0) { P.phi = 0; P.psi = 0; P.flip = 0; P.tumPitch = 0; P.lift = 0; P.steer = 0; if (R3 && R3.camAng != null) R3.camAng -= TAU * Math.round(R3.camAng / TAU);   /* la cámara no da la vuelta hacia atrás */   /* sigue su curso: sin reposicionar, sin impulso de velocidad y sin invulnerabilidad */ if (S.crashView != null) { S.view = S.crashView; S.crashView = null; applyView(); } }
+    if (P.tumble <= 0) { P.phi = heading; P.psi = heading; P.flip = 0; P.tumPitch = 0; P.lift = 0; P.steer = 0; if (R3 && R3.camAng != null) R3.camAng -= TAU * Math.round(R3.camAng / TAU);   /* la cámara no da la vuelta hacia atrás */   /* sigue su curso: sin reposicionar, sin impulso de velocidad y sin invulnerabilidad */ if (S.crashView != null) { S.view = S.crashView; S.crashView = null; applyView(); } }
     return;
   }
 
@@ -1524,6 +1667,7 @@ function stepPlayer(dt, inp) {
       if (P.v > gearMax(3) * (0.2 + 0.8 * gA)) acc = Math.min(acc, -ACC * 0.35);
     }
   } else acc = -ACC * 0.35;
+  if (P.hurtT > 0 && acc > 0) acc *= 0.55;   // tras un golpe fuerte contra el muro el auto tira menos
   if (inp.brake) acc = -BRAKE * Math.max(0.2, bA);   // freno proporcional al gatillo
 
   /* agarre lateral, frenada y sobreviraje arcade */
@@ -1531,14 +1675,19 @@ function stepPlayer(dt, inp) {
   if (inp.brake) aCap *= slipping ? 0.65 : 0.78;
   if (inp.gas && P.gear < 2 && P.v > 12) aCap *= 0.85;
   const maxTurn = aCap / Math.max(P.v, 12);
-  let omega = P.steer * maxTurn * 0.98 + (1 - Math.abs(P.steer)) * (slipping ? -1.7 : -3.2) * (P.phi - P.psi);
+  // Parado o muy lento el auto no puede girar sobre su eje: el giro crece con la velocidad (y el volante solo ladea un poco la carrocería/cámara).
+  const lsx = Math.min(1, P.v / 9), lsw = lsx * lsx * (3 - 2 * lsx);
+  let omega = P.steer * maxTurn * 0.98 * lsw + (1 - Math.abs(P.steer)) * (slipping ? -1.7 : -3.2) * (P.phi - P.psi);
+  // El ladeo en parado es suave: se acerca y se suelta despacio (no sigue directo al volante).
+  P.yawOff = (P.yawOff || 0) + ((P.steer * 0.14 * (1 - lsw)) - (P.yawOff || 0)) * (1 - Math.exp(-3 * dt));
+  if (lsw < 1) omega += (1 - lsw) * 7 * (P.yawOff - (P.phi - P.psi));
   if (P.v > 35) {
     if (inp.brake) omega += P.steer * 0.45 * Math.min(1, P.v / 60);
     else if (!inp.gas) omega += P.steer * 0.24;
   }
   const u = P.v * Math.cos(P.psi);
   const slip = P.phi - P.psi;
-  const grip = clamp((slipping ? 2.6 : 7) * slip, -maxTurn, maxTurn);
+  const grip = clamp((slipping ? 2.6 : 7) * slip, -maxTurn, maxTurn) * lsw;
   P.phi += (omega + k * u) * dt;
   P.psi += (grip + k * u) * dt;
   const sl = P.phi - P.psi;
@@ -1564,31 +1713,87 @@ function stepPlayer(dt, inp) {
     const into = (P.pit || (atDivider && pitSoft(P.dist)) || (sgn > 0 && pitSoft(P.dist))) ? 0 : Math.max(P.v * Math.sin(P.psi) * sgn, shoveIn);
     P.d = sgn > 0 ? lim : lLim;
     if (into > 0) {
-      P.v = Math.max(0, P.v - into * 0.55 - P.v * 0.03);
-      P.psi = -P.psi * 0.15; P.phi = P.psi + (P.phi - P.psi) * 0.4; P.steer *= 0.5; P.wallT = 0.35; gpRumble(160, 0.7, 0.4);
+      P.v = Math.max(0, P.v - into * 0.85 - P.v * 0.06);
+      if (into > 3.2) P.hurtT = Math.min(2.2, 0.9 + into * 0.05);   // un toque fuerte te deja sin potencia un rato
+      // El golpe se nota: la carrocería NO se endereza sola; rebota hacia afuera (mismo efecto en ambos muros) y la trayectoria sale despegada del muro.
+      // dir = sentido de marcha (1 adelante, -1 en reversa): el rebote es el mismo yendo de frente o marcha atrás.
+      const kPi = Math.round(P.psi / Math.PI), dir = (kPi % 2 === 0) ? 1 : -1, base = kPi * Math.PI;   // múltiplo de PI más cercano: sin saltos de 2PI (la cámara no gira)
+      if (!(P.wallFxCD > 0)) {
+        P.wallFxCD = 0.28;
+        P.phi -= dir * sgn * clamp(0.05 + into * 0.012, 0.06, 0.26);
+        P.psi = base - dir * sgn * Math.min(0.14, 0.03 + into * 0.01);
+        P.sv = -sgn * clamp(2 + into * 0.22, 2.2, 6.5);
+      } else if (Math.sin(P.psi) * sgn > 0) P.psi = base;
+      if (into > 3.2) P.steer *= 0.5; P.wallT = 0.35; gpRumble(160, 0.7, 0.4);
       if (into > 6) { P.crash = Math.max(P.crash, 0.35); thump(0.6); }
       if (into > 3.2) wallHit(into, sgn);
       if (P.inv <= 0) {
         if (into > 30 && vHit > 60) tumbleStart(P, 'flip');
         else if (P.shoveT > 0 && into > 8 && vHit > 68) tumbleStart(P, 'flip');   // si otro auto te lleva contra el muro a toda velocidad, te rompés
       }
-    } else { P.v *= 1 - 0.8 * dt; P.wallT = 0.15; }
+    } else { P.v *= 1 - 1.5 * dt; P.wallT = 0.15; P.hurtT = Math.max(P.hurtT || 0, 0.5); }
   }
 
-  if (P.dist < 0 && S.mode !== 'countdown') P.dist = 0;
 }
 
 function updateAI(dt, ref) {
+  let pm = null;
+  if (!S.mp && S.mode === 'race') {
+    pm = {}; const cnt = {};
+    for (const c of cars) { if (!c.run || c.unused || c.tumble > 0 || c.pk == null) continue; pm[c.pk] = (pm[c.pk] || 0) + c.dist; cnt[c.pk] = (cnt[c.pk] || 0) + 1; }
+    for (const k in pm) pm[k] /= cnt[k];
+  }
   for (const c of cars) {
     if (!c.run) { c.v = 0; continue; }
     const crashSim = !S.mp && (S.mode === 'race' || S.mode === 'finish');
     if (c.safe > 0) c.safe -= dt;
     if (c.tumble > 0) { npcTumble(c, dt); continue; }
     const fr = frameAt(c.dist), k = fr.k;
-    let vt = Math.min(c.base * (crashSim ? (c.skill || 1) : 1), Math.sqrt(26 / Math.max(Math.abs(k), 1e-4)) * 0.97);
-    vt *= 1 + clamp((ref.dist - c.dist) / (L * 0.5), -0.07, 0.07);
+    const smart = crashSim && c.pers && S.mode === 'race';
+    let vt = smart ? aiCruise(c, k, dt) * (1 + 0.35 * (ST.vK - 1.02)) : Math.min(c.base * (crashSim ? (c.skill || 1) : 1), Math.sqrt(26 / Math.max(Math.abs(k), 1e-4)) * 0.97);
+    if (smart && ref === P) {
+      // Reacción al ataque: si el jugador viene cerca atrás y más rápido, el piloto se esfuerza más (más cuanto más defensivo).
+      const gp = cdiff(c.dist - P.dist);
+      const want = gp > 4 && gp < 45 && P.v > c.v - 1 && !(P.tumble > 0) ? clamp(1 - gp / 45, 0, 1) * c.pers.dfn : 0;
+      c.atk = (c.atk || 0) + (want - (c.atk || 0)) * Math.min(1, dt * 2.5);
+    }
+    if (smart && c.chaos && !c.chaos.done && c.dist >= c.chaos.at && !(c.tumble > 0)) aiChaos(c);
+    vt *= smart
+      ? 1 + clamp((ref.dist - c.dist) / (L * (ref.dist < c.dist ? 0.42 : 0.5)), -0.07, 0.07) * c.pers.rb   // el que va adelante del jugador se afloja antes: se lo puede alcanzar
+      : 1 + clamp((ref.dist - c.dist) / (L * 0.5), -0.07, 0.07);
     if (S.mode === 'countdown') vt = PACE;
-    let target = c.lane, blocker = null, bg = 1e9, pT;
+    if (smart && !(c.tumble > 0)) {
+      // Reparto por el ancho de la pista: cada tanto el piloto busca el carril con menos tráfico (evita las "filas" y arma batallas lado a lado).
+      c.laneT = (c.laneT === undefined ? Math.random() * 3 : c.laneT) - dt;
+      if (c.laneT <= 0) {
+        c.laneT = 3 + Math.random() * 6;
+        c.home = clamp((c.home || 0) + (Math.random() - 0.5) * 7, -9, 9);   // el carril "preferido" cambia solo: nadie queda clavado en la misma fila
+        let best = c.lane, bs = 1e9;
+        for (let q = 0; q < 8; q++) {
+          const L2 = q === 0 ? c.lane : clamp(c.home + (Math.random() - 0.5) * 9, -10, 10);   // carriles continuos: sin columnas fijas
+          let n = 0;
+          for (const o of cars) { if (o === c || !o.run || o.unused) continue; const g = cdiff(o.dist - c.dist); if (g > -20 && g < 45 && Math.abs(o.d - L2) < 3.2) n += g > 0 ? 2 : 1; }
+          if (ref === P) { const g = cdiff(P.dist - c.dist); if (g > -20 && g < 45 && Math.abs(P.d - L2) < 3.2) n += g > 0 ? 2 : 1; }
+          const sc = n * 3.4 + Math.abs(L2 - c.lane) * 0.10 + Math.abs(L2 - c.home) * 0.12 + (Math.abs(L2) > 9.3 ? 0.8 : 0) + Math.random() * 0.6;
+          if (sc < bs) { bs = sc; best = L2; }
+        }
+        c.laneGoal = best;
+      }
+      if (c.laneGoal !== undefined) c.lane += clamp(c.laneGoal - c.lane, -1.6 * dt, 1.6 * dt);
+    }
+    let target = smart ? aiLine(c) : c.lane, blocker = null, bg = 1e9, pT;
+    if (smart && ref === P) {
+      // Defensa: si el jugador viene pegado atrás, el piloto cierra la trazada (un movimiento cada tanto, no zigzaguea).
+      c.defT = (c.defT || 0) - dt; c.defCD = (c.defCD || 0) - dt;
+      if (c.defT > 0) target = c.defD;
+      else if (c.defCD <= 0) {
+        const gp = cdiff(c.dist - P.dist), dl = Math.abs(P.d - c.d);
+        if (gp > 6 && gp < 30 && dl < 7 && P.v > c.v - 3 && !(P.tumble > 0)) {
+          c.defCD = 2 + Math.random() * 2.5;
+          if (Math.random() < c.pers.dfn) { c.defD = clamp(P.d + (c.d - P.d) * 0.15, -10.5, 10.5); c.defT = 1.3; target = c.defD; }
+        }
+      }
+    }
     if (S.mode === 'menu') {
       // Demo: un pelotón aleatorio que acompaña al #41, sin tocarlo.
       vt = Math.min(P.v + (c.off || 0), Math.sqrt(26 / Math.max(Math.abs(k), 1e-4)) * 0.97);
@@ -1600,14 +1805,15 @@ function updateAI(dt, ref) {
         pT = clamp(P.d + c.pSide * 5.6, -11.5, 11.5); target = pT;
       }
     }
+    const evK = smart ? c.pers.ev : 1;
     for (const o of cars) {
       if (o === c) continue;
       const g = cdiff(o.dist - c.dist);
-      if (g > 0 && g < (c.evOn ? 62 : 46) && Math.abs(o.d - c.d) < (c.evOn ? 3.5 : 2.7) && g < bg) { bg = g; blocker = o; }
+      if (g > 0 && g < (c.evOn ? 62 : 46) * evK && Math.abs(o.d - c.d) < (c.evOn ? 3.5 : 2.7) && g < bg) { bg = g; blocker = o; }
     }
     if (ref === P) {
       const g = cdiff(P.dist - c.dist);
-      if (g > 0 && g < (c.evOn ? 62 : 46) && Math.abs(P.d - c.d) < (c.evOn ? 3.5 : 2.7) && g < bg) { bg = g; blocker = P; }
+      if (g > 0 && g < (c.evOn ? 62 : 46) * evK && Math.abs(P.d - c.d) < (c.evOn ? 3.5 : 2.7) && g < bg) { bg = g; blocker = P; }
     }
     // Desvío persistente: el auto esquiva y se mantiene en ese carril hasta que el de adelante ya no lo bloquea
     // (antes volvía a su carril y volvía a esquivar, y se veía temblar de derecha a izquierda).
@@ -1615,7 +1821,7 @@ function updateAI(dt, ref) {
     for (const o of (ref === P && S.mode !== 'menu' ? cars.concat([P]) : cars)) {
       if (o === c) continue;
       const g = cdiff(o.dist - c.dist);
-      if (g > 0 && g < (c.evOn ? 90 : 60) && Math.abs(o.d - c.lane) < (c.evOn ? 4.2 : 3.2)) { laneBlocked = true; break; }
+      if (!smart && g > 0 && g < (c.evOn ? 90 : 60) && Math.abs(o.d - c.lane) < (c.evOn ? 4.2 : 3.2)) { laneBlocked = true; break; }   // (con IA nueva el desvío termina al pasar: ya no queda clavado en fila)
     }
     if (S.mode === 'race' && !S.mp && raceT > 8) {
       // Errores: cada auto, de vez en cuando, se pasa de frenada o se cierra y se va hacia un costado. Varía en cada partida.
@@ -1625,33 +1831,60 @@ function updateAI(dt, ref) {
     if (S.mode === 'race' && !S.mp && raceT > 8) {
       // Frenada brusca en una curva: el auto de atrás (el jugador, por ejemplo) se la come si viene rápido.
       if (c.brakeT > 0) { c.brakeT -= dt; vt = Math.min(vt, c.base * 0.4); }
-      else { c.brakeCD -= dt * (c.err || 1); if (c.brakeCD <= 0 && Math.abs(k) > 0.0035) { c.brakeT = 1.6 + Math.random() * 1.2; c.brakeCD = 120 + Math.random() * 240; } }
+      else { c.brakeCD -= dt * (c.err || 1); if (c.brakeCD <= 0 && Math.abs(k) > 0.0035) { npcBrakeEvent(c, 1.6 + Math.random() * 1.2); c.brakeCD = 120 + Math.random() * 240; } }
+    }
+    if (c.dstrW > 0) c.dstrW -= dt;
+    if (c.dstr > 0) { c.dstr -= dt; blocker = null; laneBlocked = false; c.evT = 0; c.evOn = false; }   // distraído: no ve al de adelante
+    if (smart && S.mode === 'race' && raceT > 12) {
+      // Frenada sorpresiva con alguien pegado atrás (falla, susto): no siempre alcanzan a reaccionar.
+      c.rbT = (c.rbT === undefined ? 150 + Math.random() * 250 : c.rbT) - dt * (c.err || 1);
+      if (c.rbT <= 0 && !(c.brakeT > 0) && c.safe <= 0 && !c.blunderOn) {
+        let foll = false;
+        for (const o of cars) { if (o === c || !o.run || o.unused || o.tumble > 0) continue; const g = cdiff(c.dist - o.dist); if (g > 10 && g < 35 && Math.abs(o.d - c.d) < 2.4 && o.v >= c.v - 3) { foll = true; break; } }
+        if (foll) { npcBrakeEvent(c, 1.4 + Math.random() * 1.0); c.rbT = 250 + Math.random() * 300; }
+      }
     }
     if (c.evT > 0) c.evT -= dt;
     if (blocker || laneBlocked || c.evT > 0) {
+      // smart: mientras esquiva, el destino se recalcula cada ~1 s (antes quedaba fijo y se formaba una columna entera al costado)
+      if (smart && c.evOn && blocker && ((c.evRe = (c.evRe === undefined ? 1 : c.evRe) - dt) <= 0)) c.evOn = false;
       if (!c.evOn) {
-        c.evT = 1.6;
-        const ob = blocker || P;
-        let tg = clamp(ob.d + (c.d >= ob.d ? 1 : -1) * 4.3, -11.5, 11.5);
-        if (Math.abs(tg - ob.d) < 3) tg = clamp(ob.d - (c.d >= ob.d ? 1 : -1) * 4.3, -11.5, 11.5);
+        c.evT = 1.6; c.evRe = 0.8 + Math.random() * 0.8;
+        const ob = blocker || P, eo = smart ? 3.7 + Math.random() * 1.8 : 4.3;
+        let tg = clamp(ob.d + (c.d >= ob.d ? 1 : -1) * eo, -11.5, 11.5);
+        if (Math.abs(tg - ob.d) < 3) tg = clamp(ob.d - (c.d >= ob.d ? 1 : -1) * eo, -11.5, 11.5);
+        if (smart) {
+          // Elige por qué lado pasar: el que tenga menos autos y espacio libre.
+          const a = clamp(ob.d + (c.d >= ob.d ? 1 : -1) * eo, -11.5, 11.5), b2 = clamp(ob.d - (c.d >= ob.d ? 1 : -1) * eo, -11.5, 11.5);
+          const crowd = t => { let n = Math.abs(t - ob.d) < 3 ? 5 : 0; for (const o of cars.concat([P])) { if (o === c || o === ob) continue; const g = cdiff(o.dist - c.dist); if (g > -14 && g < 42 && Math.abs(o.d - t) < 3.2) n++; } return n; };
+          tg = crowd(b2) < crowd(a) ? b2 : a;
+        }
         c.evTarget = tg; c.evOn = true;
       }
       target = c.evTarget;
+      if (smart && blocker && bg > 12 && bg < 34 && Math.abs(blocker.d - c.d) < 1.8) vt *= 1 + 0.03 * (1 - bg / 34);   // rebufo
       if (blocker && bg < 22 && blocker.v < c.v) vt = Math.min(vt, blocker.v + (bg - 8) * 0.6);
-    } else c.evOn = false;
+    } else { if (c.evOn && smart) { c.lane = clamp(c.d, -10, 10); c.laneGoal = c.lane; } c.evOn = false; }   // al terminar de pasar, el carril nuevo pasa a ser el suyo
     if (pT !== undefined) target = pT;   // en la demo, apartarse del #41 tiene prioridad sobre cualquier otro desvío
+    if (smart && pm && pm[c.pk] != null) vt *= 1 + clamp((pm[c.pk] - c.dist) / 500, -0.025, 0.025);   // el pelotón se mantiene unido
+    if (smart) vt = Math.min(vt, (ref.dist < c.dist ? MAXV * 1.0 : MAXV * 1.03) * (1 + 0.35 * (ST.vK - 1.02)));   // ningún NPC supera al jugador a fondo cuando va adelante suyo
     c.v += clamp(vt - c.v, -26 * dt, (S.mode === 'race' ? 21 : 11) * dt);
     // Movimiento lateral suavizado (velocidad con inercia): sin cambios bruscos de dirección.
     const wantLv = clamp((target - c.d) * 1.6, -3.6, 3.6);
     c.lv = (c.lv || 0) + (wantLv - (c.lv || 0)) * Math.min(1, dt * 2.5);
     const dd = c.lv * dt;
-    c.d += dd + (c.sv || 0) * dt; c.ddt = c.lv;
+    let bDrift = 0;
+    if (c.blunderOn && c.bCurve) { const kA = Math.abs(k); bDrift = Math.sign(k) * clamp(4.5 + (c.v / (Math.sqrt(34 / Math.max(kA, 1e-4)) * 0.97) - 1) * 20, 4.5, 10); }   // sin corregir: se va recto hacia afuera
+    c.d += dd + (c.sv || 0) * dt + bDrift * dt; c.ddt = c.lv + bDrift;
     if (c.sv) { c.sv *= Math.exp(-4 * dt); if (Math.abs(c.sv) < 0.05) c.sv = 0; }
     if (c.shoveT > 0) c.shoveT -= dt;
+    if (c.pushInT > 0) c.pushInT -= dt;
     if (crashSim) {
       const lim = WALL - CAR_WD / 2;
       if (Math.abs(c.d) > lim) {
-        const sgn = Math.sign(c.d), vHit = c.v, into = Math.max(0, (c.sv || 0) * sgn + (c.lv || 0) * sgn);
+        const sgn = Math.sign(c.d), vHit = c.v; let into = c.shoveT > 0 ? Math.max(0, (c.sv || 0) * sgn) + Math.max(0, (c.lv || 0) * sgn) : Math.max(0, (c.sv || 0) * sgn + (c.lv || 0) * sgn);   // empujado por otro auto: su intento de volver al carril no amortigua el golpe
+        if (c.pushInT > 0) into = Math.max(into, c.pushIn || 0);   // llevado por el jugador: pega con la fuerza con que lo empujó
+        if (c.blunderOn) { into = Math.max(into, 5 + Math.random() * 5); c.blunderOn = false; }   // se pasó de largo: pega contra el muro (trompo o vuelco según la velocidad)
         c.d = sgn * lim; c.sv = 0; c.lv = 0; c.lane = sgn * 11;
         if (into > 0) {
           c.v = Math.max(0, c.v - into * 0.55);
@@ -1687,7 +1920,7 @@ function updateAI(dt, ref) {
 /* ---- NPC: choques entre ellos, vuelcos y trompos (como el auto principal) ---- */
 function npcCrash(c, kind) {
   if (c.tumble > 0) return;
-  c.kind = kind; c.tumV0 = c.v || 0;
+  c.kind = kind; c.tumV0 = c.v || 0; c.blunderOn = false; c.bCurve = false; c.blunderArm = false;
   c.tumStyle = Math.sin(c.dist*.017 + c.d*.31 + c.tumV0*.027);
   c.tumble = kind === 'flip' ? daytonaFlightTime(c)+DAYTONA_RECOVERY : .95;
   c.flip = 0; c.tumPitch = 0; c.tumDur = c.tumble; c.tumT = 0;
@@ -1736,7 +1969,9 @@ function npcCollide(dt) {
         rear.dist = front.dist - CAR_L * 1.02;
         if (rel > 0.2) {
           rear.v = Math.max(0, rear.v - rel * 0.5); front.v += rel * 0.5 + 0.8;
-          if (front.brakeT > 0 && rel > 14 && rear.safe <= 0 && rear.tumble <= 0) npcCrash(rear, 'spin');   // le pegó a uno que frenó: trompea el que pegó
+          front.sv = (front.sv || 0) + (Math.random() - 0.5) * Math.min(7, rel * 0.5); front.shoveT = Math.max(front.shoveT || 0, 0.8);
+          if (!(front.brakeT > 0) && rel > 17 && rear.pers && rear.safe <= 0 && rear.tumble <= 0 && Math.random() < 0.12 * rear.err) npcCrash(rear, 'spin');   // pegó de atrás yendo mucho más rápido
+          else if (front.brakeT > 0 && rel > 14 && rear.dstrW > 0 && rear.safe <= 0 && rear.tumble <= 0) npcCrash(rear, 'spin');   // solo el que iba distraído   // le pegó a uno que frenó: trompea el que pegó
           else if (rel > 30 && front.safe <= 0 && front.tumble <= 0) npcCrash(front, 'spin');
           if (rel > 42 && !(front.brakeT > 0) && rear.safe <= 0 && rear.tumble <= 0) npcCrash(rear, 'flip');
         }
@@ -1744,8 +1979,12 @@ function npcCollide(dt) {
         // roce de costado: se separan y se empujan; contra el muro pueden volcar
         const sg = Math.sign(dd) || (Math.random() < 0.5 ? 1 : -1), over = CAR_WD - ad + 0.03;
         a.d -= sg * over * 0.5; b.d += sg * over * 0.5;
-        a.sv = (a.sv || 0) - sg * 3.2; b.sv = (b.sv || 0) + sg * 3.2; a.shoveT = b.shoveT = 1;
-        a.v *= 1 - 0.25 * dt; b.v *= 1 - 0.25 * dt;
+        // Empuje suave y sostenido (no un impulso que los hace rebotar): se separan despacio y rozándose se frenan.
+        const kc = Math.abs(KK[Math.floor(wrap(a.dist, L) / DS) % N]), push = kc > 0.003 && a.v > 55 ? 3.4 : 2.2;   // en curva el roce empuja más
+        if ((a.sv || 0) * -sg < push) a.sv = -sg * push;
+        if ((b.sv || 0) * sg < push) b.sv = sg * push;
+        a.shoveT = b.shoveT = 1;
+        a.v *= 1 - 0.4 * dt; b.v *= 1 - 0.4 * dt;
       }
     }
   }
@@ -1858,19 +2097,21 @@ function carContacts(dt) {
       const sg = Math.sign(P.d - c.d) || (Math.random() < 0.5 ? 1 : -1), over = CAR_WD - ad + 0.03;
       const pAppr = Math.max(0, -((P.sv || 0) + P.v * Math.sin(P.psi)) * sg), cAppr = Math.max(0, (c.lv || 0) * sg);
       if (cAppr <= pAppr + 0.3) {
-        /* te tirás vos contra el otro: lo empujás vos, sin rebote para tu auto */
-        c.d -= sg * over; c.lv = (c.lv || 0) - sg * Math.min(5, 1.5 + pAppr * 0.8);
-        if (!S.mp) { c.sv = -sg * Math.min(12, 6.5 + pAppr * 1.6); c.shoveT = 1.2; }   // si lo llevás contra el muro, vuelca
-        P.sv = (P.sv || 0) * 0.5; P.v *= 1 - 0.1 * dt;
+        /* te apoyás vos contra el otro: se deja empujar, pero CUESTA. Cede solo una parte (30 %) del avance y vos quedás frenado
+           (70 %); no sale disparado ni rebota: sigue intentando volver a su carril mientras lo empujás. */
+        c.d -= sg * over * 0.3; P.d += sg * over * 0.7;
+        if (!S.mp && Math.abs(c.d) > WALL - CAR_WD / 2 - 2.4 && -sg * Math.sign(c.d) > 0) { c.sv = -sg * Math.min(7, 3 + pAppr * 0.5); c.shoveT = 1.2; c.pushIn = 2 + 0.55 * pAppr; c.pushInT = 0.4; }   // el último tramo contra el muro: la fuerza del empujón define si trompea o vuelca
+        P.sv = (P.sv || 0) * Math.exp(-7 * dt); P.v *= 1 - 0.25 * dt; if (c.v > P.v) c.v *= 1 - 0.15 * dt;
         if (!(P.sideCD > 0)) { P.sideCD = 0.3; thump(0.25); carBeep(170, 0.08, 'square', 0.06); }
         continue;
       }
-      P.d += sg * over * 0.6; c.d -= sg * over * 0.4;
+      // El que empuja (el NPC) queda frenado (70 %) y el empujado cede poco (30 %): se siente la resistencia, sin rebote.
+      P.d += sg * over * 0.3; c.d -= sg * over * 0.7;
       const vlP = (P.sv || 0) + P.v * Math.sin(P.psi), closing = ((c.lv || 0) - vlP) * sg;
-      const push = Math.min(8, Math.max(0, closing) * (1 + CONTACT_E) / 2 + 2.2 + Math.abs(c.lv || 0) * 0.5);
-      if ((P.sv || 0) * sg < push) P.sv = sg * push;
-      P.v *= 1 - 0.35 * dt; P.shoveT = 1.6; P.wallT = Math.max(P.wallT, 0.12);
-      if (!(P.sideCD > 0)) { P.sideCD = 0.3; if (P.psi * sg < 0.4) P.psi += sg * 0.16; thump(0.35); carBeep(170, 0.1, 'square', 0.08); }
+      const nudge = Math.min(3.2, Math.max(0, closing) * 0.35 + 0.8);
+      if ((P.sv || 0) * sg < nudge) P.sv = sg * nudge;
+      P.v *= 1 - 0.25 * dt; P.shoveT = 1.6; P.wallT = Math.max(P.wallT, 0.12);
+      if (!(P.sideCD > 0)) { P.sideCD = 0.3; if (P.psi * sg < 0.2) P.psi += sg * 0.05; thump(0.35); carBeep(170, 0.1, 'square', 0.08); }
       if (c.v > P.v) c.v = Math.max(P.v * 0.98, c.v - 20 * dt);   // el otro se frena un poco al rozar
     }
   }
@@ -2039,12 +2280,14 @@ function beginFinish(place, completed = true) {
    --------------------------------------------------------------------- */
 const RK_KEY = 'cabrotona-ranking-beginner-v1';
 // Valores por defecto: nombre de 3 letras y tiempo total en segundos (4 vueltas).
-const RK_DEF = [['CAB', 190, 'AT'], ['ROT', 200, 'MT'], ['ONA', 210, 'AT'], ['USA', 220, 'MT'], ['HOR', 230, 'AT'], ['NET', 240, 'MT'], ['GAL', 250, 'AT'], ['LOP', 260, 'MT'], ['TUR', 270, 'AT'], ['BOX', 280, 'MT']];
+// Nombres inspirados en los rivales (sus patrocinadores: TURBO, ZETA, PISTON, VOLT, NITRO...).
+const RK_DEF = [['TUR', 152, 'MT'], ['ZET', 158, 'AT'], ['PIS', 164, 'MT'], ['VOL', 170, 'AT'], ['NIT', 176, 'MT'], ['EAG', 182, 'AT'], ['COB', 190, 'MT'], ['MAG', 200, 'AT'], ['PHO', 212, 'MT'], ['KOD', 225, 'AT']];
+const RK_OLD = [['CAB', 190], ['ROT', 200], ['ONA', 210], ['USA', 220], ['HOR', 230], ['NET', 240], ['GAL', 250], ['LOP', 260], ['TUR', 270], ['BOX', 280]];   // valores por defecto anteriores: se actualizan, los récords del jugador se conservan
 let RK = null;
 function rkLoad() {
   try {
     const j = JSON.parse(localStorage.getItem(RK_KEY));
-    if (Array.isArray(j) && j.length === 10 && j.every(r => r && typeof r.n === 'string' && r.n.length === 3 && r.t > 0)) { RK = j; RK.forEach(r => { r.m = r.m === 'MT' ? 'MT' : 'AT'; }); }
+    if (Array.isArray(j) && j.length === 10 && j.every(r => r && typeof r.n === 'string' && r.n.length === 3 && r.t > 0)) { RK = j; RK.forEach(r => { r.m = r.m === 'MT' ? 'MT' : 'AT'; }); RK.forEach((r, i) => { if (r.n === RK_OLD[i][0] && r.t === RK_OLD[i][1]) { r.n = RK_DEF[i][0]; r.t = RK_DEF[i][1]; r.m = RK_DEF[i][2]; } }); RK.sort((a, b) => a.t - b.t); }
   } catch (e) { }
   if (!RK) RK = RK_DEF.map(([n, t, m]) => ({ n, t, m }));
 }
@@ -2639,6 +2882,7 @@ function step(dt) {
   }
   mpSend();
   if (S.mode === 'menu') {
+    if (S.postRaceSilent && !S.postGoalTitle) releasePostRaceSilence();   // red de seguridad: el silencio solo vale mientras dura el título de después de jugar
     S.introT += dt;
     // The background demo may loop, but must NEVER dismiss SCOREBOARD or OPTIONS.
     if (!S.rk && !S.optionsOpen) S.demoT += dt;
@@ -3203,19 +3447,27 @@ function pitCamPose(f, out) {   // cámara de cinemática: paneos parecidos al p
   }
   out.ps = ps; out.lk = lk; out.fv = fv;
 }
+// Cartel REVERSE (mismo estilo que PIT IN, titilando) cuando el auto avanza marcha atrás por la pista.
+function drawReverseHud() {
+  if (S.mode !== 'race' || P.pit || P.finished || P.tumble > 0 || P.v < 2.5 || Math.cos(P.psi) > -0.25) return;
+  if (Math.floor(wallT() * 3.2) % 2) return;
+  const pw = 230, px = HW / 2 - pw / 2, py = 330;
+  hx.fillStyle = 'rgba(0,0,0,.7)'; rr(px, py, pw, 38, 8); hx.fill();
+  hx.strokeStyle = '#ff4b3a'; hx.lineWidth = 2; rr(px, py, pw, 38, 8); hx.stroke();
+  text('REVERSE', HW / 2, py + 27, 24, '#ff4b3a', 'center', F2, 3);
+}
 function drawPitHud() {
   if (!PIT.on || S.mp || S.mode !== 'race') return;
   const r = pitRel(P.dist), q = P.pit;
   if (!q) return;
   const pw = 230, px = HW / 2 - pw / 2, py = 330;
-  hx.fillStyle = 'rgba(0,0,0,.7)'; rr(px, py, pw, q.st === 'stop' ? 66 : 38, 8); hx.fill();
-  hx.strokeStyle = '#ffd21a'; hx.lineWidth = 2; rr(px, py, pw, q.st === 'stop' ? 66 : 38, 8); hx.stroke();
+  hx.fillStyle = 'rgba(0,0,0,.7)'; rr(px, py, pw, q.st === 'stop' ? 58 : 38, 8); hx.fill();
+  hx.strokeStyle = '#ffd21a'; hx.lineWidth = 2; rr(px, py, pw, q.st === 'stop' ? 58 : 38, 8); hx.stroke();
   const label = q.st === 'in' ? 'PIT IN' : q.st === 'stop' ? 'PIT WORK!!' : 'PIT OUT';
   text(label, HW / 2, py + 27, 24, q.st === 'out' ? '#7dff9b' : '#ffd21a', 'center', F2, 3);
   if (q.st === 'stop') {
     const t = q.t, u = clamp(t / PIT.stopT, 0, 1);
     hx.fillStyle = '#222'; hx.fillRect(px + 14, py + 40, pw - 28, 8); hx.fillStyle = '#ffd21a'; hx.fillRect(px + 14, py + 40, (pw - 28) * u, 8);
-    text('TIRES ' + (t >= 2.4 ? 'OK' : '...') + '   REPAIR ' + (t >= 2.7 ? 'OK' : '...'), HW / 2, py + 60, 12, '#ffffff', 'center', F2, 3);
   }
 }
 
@@ -3827,21 +4079,31 @@ function buildCar(def, shared, renderer, isPlayer) {
   }
 
   const paints = [];
-  const dm = (fn, w, h) => {
+  const dm = (fn, w, h, cut) => {
     // Textura mutable por malla: la siguiente carrera puede usar una pintura distinta.
     // No capturar la definición antigua: repaintMesh actualiza p.def.
     const paint = { fn, w, h, def };
     paints.push(paint);
+    // Sesgo de profundidad constante (sin término de pendiente): con -3 las calcomanías "atravesaban" ruedas y bordes al verlas de lejos o de costado.
     return new THREE.MeshLambertMaterial({
       map: ctex(w, h, ctx => paint.fn(ctx, w, h, paint.def), false, renderer, paint),
-      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3
+      side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 0, polygonOffsetUnits: -4,
+      alphaTest: cut ? 0.5 : 0
     });
   };
   if (isPlayer) {
     const mkSide = fl => new THREE.MeshLambertMaterial({ map: ctex(1024, 150, c => paintSideP(c, 1024, 150, fl), false, renderer, (paints[paints.length] = { fn: (c, w, h) => paintSideP(c, w, h, fl), w: 1024, h: 150, def })), side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 });
     { const a = new THREE.Mesh(shared.sideGeoL, mkSide(true)), b2 = new THREE.Mesh(shared.sideGeoR, mkSide(false)); g.add(a); g.add(b2); }
   } else {
-    const sideMat = dm(paintSide, 512, 192);
+    // La calcomanía lateral deja libres los huecos de las ruedas (así nunca se dibuja sobre ellas).
+    const paintSideCut = (c, w, h, d) => {
+      paintSide(c, w, h, d);
+      c.save(); c.globalCompositeOperation = 'destination-out'; c.fillStyle = '#000';
+      const rx = 0.5 / 3.30 * w, ry = 0.5 / 0.74 * h, cy = (0.37 + 0.24) / 0.74 * h;
+      for (const u of [0.0375, 0.9625]) { c.beginPath(); c.ellipse(u * w, cy, rx, ry, 0, 0, Math.PI * 2); c.fill(); }
+      c.restore();
+    };
+    const sideMat = dm(paintSideCut, 512, 192, true);
     const dl = new THREE.Mesh(shared.decalSide, sideMat);
     dl.position.set(1.015, 0.64, 0.0); dl.rotation.y = Math.PI / 2; g.add(dl);
     const dr = new THREE.Mesh(shared.decalSide, sideMat);
@@ -5683,8 +5945,8 @@ const MS_TIME = 10;
 const MS_X = [36, 414], MS_W = 350, MS_BY = 118, MS_PY = 206, MS_PH = 146;
 const MS_FREE_TIME = 14;
 const MS_OPT = [
-  { name: 'Automatic', tag: 'BEGINNER', kmh: Math.round(MAXV * 3.6), c0: '#46a6ff', c1: '#1544c8', c2: '#9be4ff', trim: '#2b90e8', p0: '#2a64e0', p1: '#0e2a8a' },
-  { name: 'Manual·4', tag: 'PROFESSIONAL', kmh: Math.round(MAXV * 3.6 * 1.05), c0: '#ff6a5a', c1: '#b50f16', c2: '#ffd0a0', trim: '#ffc61a', p0: '#e8342c', p1: '#8a0a10' }
+  { name: 'Automatic', tag: 'BEGINNER', kmh: Math.round(MAXV * 3.6 * CARS[0].vK), c0: '#46a6ff', c1: '#1544c8', c2: '#9be4ff', trim: '#2b90e8', p0: '#2a64e0', p1: '#0e2a8a' },
+  { name: 'Manual·4', tag: 'PROFESSIONAL', kmh: Math.round(MAXV * 3.6 * CARS[1].vK * MAN_K), c0: '#ff6a5a', c1: '#b50f16', c2: '#ffd0a0', trim: '#ffc61a', p0: '#e8342c', p1: '#8a0a10' }
 ];
 function msOpen() { if (!GSI && typeof Image !== 'undefined') { GSI = new Image(); GSI.src = GS_SRC; } S.ms = { t: 0, free: !!S.freeMode, tmax: S.freeMode ? MS_FREE_TIME : MS_TIME, sel: S.freeMode ? Math.max(0, CARS.indexOf(S.freeCar)) : (S.trans === 'manual' ? 1 : 0), flash: 0, left: S.freeMode ? MS_FREE_TIME : MS_TIME, state: 'in', chT: 0, tickN: S.freeMode ? MS_FREE_TIME : MS_TIME, shake: 0, rects: [] }; beep(660, 0.08, 'square', 0.05); setTimeout(() => beep(990, 0.1, 'square', 0.05), 90); if (S.ms.free) msSyncFree(); voiceSay('choose'); }
 function msSyncFree() { try { if (R3 && R3.sel && R3.sel.free && R3.sel.free.look !== CARS[S.ms.sel]) repaintMesh(R3.sel.free, CARS[S.ms.sel]); } catch (e) { } }
@@ -5956,7 +6218,7 @@ function msFreeDraw(m, t, chosen, cT, eo) {
   hx.font = '700 13px ' + F2; hx.textAlign = 'center'; hx.textBaseline = 'middle'; hx.fillStyle = man ? '#ffe0b0' : '#9be4ff'; hx.fillText(k.tag.split('').join(' '), BX + BW / 2, MS_BY + 16);
   hx.font = 'italic 900 34px Georgia, serif'; hx.lineJoin = 'round'; hx.lineWidth = 6; hx.strokeStyle = man ? '#4a0508' : '#06112e'; hx.strokeText(k.name, BX + BW / 2, MS_BY + 42, BW - 30); hx.fillStyle = '#f3fcff'; hx.fillText(k.name, BX + BW / 2, MS_BY + 42, BW - 30);
   hx.fillStyle = '#000'; hx.fillRect(BX + 8, MS_BY + BH - 24, BW - 16, 16);
-  const kmh = Math.round(MAXV * 3.6 * car.vK * (man ? 1.05 : 1));
+  const kmh = Math.round(MAXV * 3.6 * car.vK * (man ? MAN_K : 1));
   hx.font = '700 12px ' + F2; hx.fillStyle = '#fff'; const a = 'MAX SPEED ', b2 = String(kmh), d2 = ' km/h'; const wa = hx.measureText(a).width, wd = hx.measureText(d2).width; hx.font = '400 15px ' + F1; const wb = hx.measureText(b2).width + 4;
   let sx = BX + BW / 2 - (wa + wb + wd) / 2; hx.textAlign = 'left'; hx.textBaseline = 'alphabetic'; const sy = MS_BY + BH - 11;
   hx.font = '700 12px ' + F2; hx.fillStyle = '#fff'; hx.fillText(a, sx, sy); sx += wa; hx.font = '400 15px ' + F1; hx.fillStyle = k.c2; hx.fillText(b2, sx, sy + 1); sx += wb; hx.font = '700 12px ' + F2; hx.fillStyle = '#fff'; hx.fillText(d2, sx, sy);
@@ -6129,6 +6391,7 @@ function drawHUD() {
   const racing = S.mode === 'race' || S.mode === 'countdown';
   if (racing) drawPlayerTags();
   drawPitHud();
+  drawReverseHud();
   const sp = clamp((P.v - 55) / 35, 0, 1);
   if (sp > 0.05) {
     hx.strokeStyle = 'rgba(255,255,255,' + (0.22 * Math.min(1, sp)).toFixed(2) + ')'; hx.lineWidth = 2;
@@ -6623,8 +6886,17 @@ function showPostRaceTitle() {
   S.introT = 0;
   // Conservamos la demo visual; no iniciamos música ni efectos.
 }
+// Tras una carrera el título CABROTONA USA queda mudo (postRaceSilent). Si el jugador salía de ese título antes de que cortara solo
+// (por ejemplo apretando ENTER), el silencio quedaba activo y el menú y TODA la música posterior seguían mudos hasta empezar otra carrera.
+function releasePostRaceSilence() {
+  if (!S.postRaceSilent) return;
+  S.postRaceSilent = false;
+  applyVol();
+  try { if (selMusicOn) selMusicSync(); if (musicOn && S.mode === 'menu') musicSync(); } catch (e) { }
+}
 function openSelect() {
   if (S.mode !== 'menu' || S.sel) return;
+  releasePostRaceSilence();
   S.sel = true; S.postGoalTitle = false; initAudio(); musicStop(); mmOpen();   // menú principal (sin música) → ARCADE MODE: circuito y después transmisión
 }
 function closeSelect() {
@@ -6738,9 +7010,21 @@ function setCabinetEnabled(on) {
   try { localStorage.setItem('cabrotonaArcadeCabinetV1', cabinetEnabled ? '1' : '0'); } catch(e) {}
   // The monitor does NOT resize. Only center the decorative artwork when
   // there is enough room for both the header and the full game display.
+  fitStage();
   requestAnimationFrame(positionCabinetArt);
 }
+/* Ancho del cuadro de juego según la ventana. Cabinet: la ilustración ocupa todo el ancho (cuadro = 72.24% de la imagen) y el cuadro
+   no pasa del 86% del alto (así en 1366x768 queda idéntico al encuadre de referencia). Sin cabinet: el cuadro llena la ventana en 16:9. */
+function fitStage() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const coarse = matchMedia('(pointer:coarse)').matches;
+  const root = document.documentElement;
+  if (coarse) { root.style.removeProperty('--gw'); return; }
+  const w = cabinetEnabled ? Math.min(vw * 0.722376, vh * 0.86 * 16 / 9) : Math.min(vw, vh * 16 / 9);
+  root.style.setProperty('--gw', Math.max(320, Math.floor(w)) + 'px');
+}
 function positionCabinetArt() {
+  fitStage();
   const shell = document.querySelector('.shell');
   if (!shell) return;
   if (!cabinetEnabled || matchMedia('(pointer:coarse)').matches) {
@@ -6761,7 +7045,7 @@ function positionCabinetArt() {
     : 0;
   shell.style.setProperty('--cabinet-shift', offset.toFixed(2) + 'px');
 }
-window.addEventListener('resize', () => { if (cabinetEnabled) positionCabinetArt(); }, { passive:true });
+window.addEventListener('resize', () => { fitStage(); if (cabinetEnabled) positionCabinetArt(); }, { passive:true });
 function optionsRefresh() {
   $('optVolNumber').textContent = Math.round(S.vol * 100) + '%';
   $('volSlider').value = Math.round(S.vol * 100);
@@ -7068,7 +7352,7 @@ window.addEventListener('keydown', e => {
     e.preventDefault(); return;
   }
   if (S.pm) { e.preventDefault(); return; }  // Las opciones / la pausa no conducen el auto.
-  if (k) { keys[k] = true; e.preventDefault(); return; }
+  if (k) { keys[k] = true; if (GP.src !== 'kb') { GP.src = 'kb'; GP.base = null; } e.preventDefault(); return; }
   if (act === 'hold') { if (raceCameraUnlocked()) { rearHoldH = true; S.camBlend = null; } e.preventDefault(); return; }
   if (e.repeat) return;
   if (act === 'shiftUp') shift(1);
@@ -7098,7 +7382,7 @@ const keySim = code => window.dispatchEvent(new KeyboardEvent('keydown', { code,
    LT = freno analógico (B también) · RB / LB = subir / bajar marcha · Y = cámara · X (mantener) = vista H · Start = pausa.
    Menús: cruceta o palanca = mover · A / Start = aceptar · B = volver.
    --------------------------------------------------------------------- */
-const GP = { on: false, id: '', steer: 0, gas: 0, brake: 0 };
+const GP = { on: false, id: '', steer: 0, gas: 0, brake: 0, src: 'kb', base: null };   // src: quién conduce (teclado o mando)
 let gpPrev = [], gpRep = { dir: '', t: 0, n: 0 }, gpPad = null, gpToastEl = null, gpToastT = 0;
 const keyUpSim = code => window.dispatchEvent(new KeyboardEvent('keyup', { code, key: code, bubbles: true }));
 function gpToast(msg) {
@@ -7148,12 +7432,23 @@ function gpPoll() {
   const racing = gpRacing();
   if (!GP.on) { GP.on = true; GP.id = pad.id || ''; }
   // --- conducción analógica ---
+  // Un mando "fantasma" (desconectado/ruido, gatillo en reposo ≠ 0) no debe mandar mientras se usa el teclado:
+  // el mando solo toma el control si se mueve/presiona respecto de lo que marcaba al pasar al teclado.
+  { const bv = i => { const x = b[i]; return !x ? 0 : (typeof x === 'object' ? (x.value || (x.pressed ? 1 : 0)) : (x ? 1 : 0)); };
+    if (!GP.base) GP.base = { a: [0, 1, 2, 3].map(i => ax[i] || 0), b: b.map((_, i) => bv(i)) };
+    else if (GP.src !== 'pad') {
+      let ch = false;
+      for (let i = 0; i < 4; i++) if (Math.abs((ax[i] || 0) - GP.base.a[i]) > 0.35) ch = true;
+      for (let i = 0; i < b.length; i++) if (Math.abs(bv(i) - (GP.base.b[i] || 0)) > 0.35) ch = true;
+      if (ch) GP.src = 'pad';
+    } }
   if (racing && !keyCapture) {
     let st = gpStick(ax[0] || 0);
     if (st === 0) st = (down(15) ? 1 : 0) - (down(14) ? 1 : 0);   // cruceta como dirección digital
     GP.steer = clamp(st, -1, 1);
     GP.gas = Math.max(gpTrig(b[7]), down(0) ? 1 : 0);
     GP.brake = Math.max(gpTrig(b[6]), down(1) ? 1 : 0);
+    if (GP.src !== 'pad') { GP.steer = GP.gas = GP.brake = 0; }
     if (edge(5)) keySim(KEY_BINDS.shiftUp[0]);
     if (edge(4)) keySim(KEY_BINDS.shiftDown[0]);
     if (edge(3)) keySim(KEY_BINDS.camera[0]);
@@ -7178,9 +7473,10 @@ function gpPoll() {
   }
   gpPrev = b.map((_, i) => down(i));
 }
-window.addEventListener('gamepadconnected', e => { gpToast('CONTROLLER CONNECTED'); });
+window.addEventListener('gamepadconnected', e => { gpToast('CONTROLLER CONNECTED'); GP.src = 'kb'; GP.base = null; for (const k in keys) keys[k] = false; });
 window.addEventListener('gamepaddisconnected', e => {
-  gpToast('CONTROLLER DISCONNECTED'); GP.on = false; GP.steer = GP.gas = GP.brake = 0;
+  gpToast('CONTROLLER DISCONNECTED'); GP.on = false; GP.steer = GP.gas = GP.brake = 0; GP.src = 'kb'; GP.base = null;
+  for (const k in keys) keys[k] = false;
   if (gpRacing() && !S.mp) setPause(true);
 });
 $('tCam').addEventListener('click', () => keySim(KEY_BINDS.camera[0]));
