@@ -1094,7 +1094,7 @@ const TAGS = ['RACING', 'SPEEDWAY', 'MOTOR CLUB', 'FULL BOOST', 'ROAD KING', 'TH
 const PLAYER_DEF = { color: PBLUE, sec: '#e1252b', accent: '#16c878', text: '#ffe12a', num: '41', spons: 'GALLOP', tag: 'HORNET', isPlayer: true };
 
 function resetPlayer() {
-  Object.assign(P, { dist: 0, d: 3, phi: 0, psi: 0, v: 0, steer: 0, gear: 0, shiftT: 0, lapsDone: 0, lapStart: 0, lapTimes: [], time: START_TIME, bestLap: Infinity, dmg: { fl: 0, fr: 0, rl: 0, rr: 0 }, hitCD: 0, recoil: 0, recoilT: 0, damage: 0, damageCD: 0, damageSide: 1, damagePulse: 0, crash: 0, tumble: 0, flip: 0, tumPitch: 0, lift: 0, inv: 0, wallT: 0, sv: 0, braking: false, rpm: 0, thr: 0, place: 0, finished: false, acc: 0, pit: null, pitLift: 0, roadRaise: 0, pitLap: -99, pitServiceDist: -Infinity, pitDwell: 0, pitBypass: false });
+  Object.assign(P, { dist: 0, d: 3, phi: 0, psi: 0, v: 0, steer: 0, gear: 0, shiftT: 0, lapsDone: 0, lapStart: 0, lapTimes: [], time: START_TIME, bestLap: Infinity, dmg: { fl: 0, fr: 0, rl: 0, rr: 0 }, hitCD: 0, recoil: 0, recoilT: 0, damage: 0, damageCD: 0, damageSide: 1, damagePulse: 0, crash: 0, tumble: 0, flip: 0, tumPitch: 0, lift: 0, inv: 0, wallT: 0, sv: 0, braking: false, rpm: 0, thr: 0, place: 0, finished: false, acc: 0, pit: null, pitLift: 0, roadRaise: 0, pitLap: -99, pitServiceDist: -Infinity, pitDwell: 0, pitBypass: false, drift: 0, driftDir: 0, driftT: 0, driftWindow: 0, driftShiftWindow: 0, driftFlickWindow: 0, driftCooldown: 0, driftBrakePrev: false, driftPrevInput: 0, gearKickT: 0 });
   PIT.TT = -1; PIT.lastT = -1; S.pitW = 0; S.pitTail = 0; S.pitCamSt = null;
   S.camPose = null; S.camBlend = null;
 }
@@ -1325,6 +1325,17 @@ function initAudio() {
     A.scrape = c.createBiquadFilter(); A.scrape.type = 'bandpass'; A.scrape.frequency.value = 1050; A.scrape.Q.value = 0.65;
     A.ng = c.createGain(); A.ng.gain.value = 0;
     A.ns.connect(A.scrape); A.scrape.connect(A.ng); A.ng.connect(A.carBus);
+    // Original synthesized Daytona-like tire howl: noise + shifting resonant squeal.
+    // Route through carBus so GOAL and post-race mute it with the other car sounds.
+    A.tireFilter = c.createBiquadFilter(); A.tireFilter.type = 'bandpass';
+    A.tireFilter.frequency.value = 1300; A.tireFilter.Q.value = 2.3;
+    A.tireGain = c.createGain(); A.tireGain.gain.value = 0;
+    A.ns.connect(A.tireFilter); A.tireFilter.connect(A.tireGain); A.tireGain.connect(A.carBus);
+    A.tireTone = c.createOscillator(); A.tireTone.type = 'triangle';
+    A.tireTone.frequency.value = 430;
+    A.tireToneGain = c.createGain(); A.tireToneGain.gain.value = 0;
+    A.tireTone.connect(A.tireToneGain); A.tireToneGain.connect(A.carBus);
+    A.tireTone.start();
     A.ns.start();
   } catch (e) { console.warn('Sonido no disponible:', e); A.c = null; }
 }
@@ -1388,9 +1399,19 @@ function audioTick(active) {
     A.eg.gain.setTargetAtTime(active && !S.paused ? (0.070 + P.thr * 0.050) : 0, t, 0.10);
     A.intake.frequency.setTargetAtTime(440 + rpm * 1150, t, 0.12);
     A.ig.gain.setTargetAtTime(active && !S.paused ? 0.003 + P.thr * rpm * 0.014 : 0, t, 0.13);
+    const driftHowl = active && !S.paused && !S.mp && S.mode === 'race' && P.drift > .12
+      ? clamp((P.drift - .10) * 1.3, 0, 1) * clamp(P.v / 57, 0, 1) : 0;
     const scr = active && !S.paused && P.wallT > 0 ? 0.19 :
-      active && !S.paused ? clamp(Math.abs(P.phi - P.psi) * 0.55, 0, 0.12) * (P.v / MAXV) : 0;
+      active && !S.paused ? clamp(Math.abs(P.phi - P.psi) * 0.33, 0, 0.08) * (P.v / MAXV) : 0;
     A.ng.gain.setTargetAtTime(scr, t, 0.06);
+    if (A.tireGain && A.tireToneGain) {
+      // Movimiento tonal suave para no producir un silbido fijo cansador.
+      const wobble = Math.sin(S.t * 29) * 0.075 + Math.sin(S.t * 11) * 0.045;
+      A.tireFilter.frequency.setTargetAtTime(1250 + P.v * 5.0 + wobble * 260, t, .08);
+      A.tireGain.gain.setTargetAtTime(driftHowl * (0.15 + 0.03 * wobble), t, .045);
+      A.tireTone.frequency.setTargetAtTime(340 + P.v * 1.7 + 60 * wobble, t, .055);
+      A.tireToneGain.gain.setTargetAtTime(driftHowl * .026, t, .065);
+    }
   } catch (e) { }
 }
 S.vol = 0.6;
@@ -1560,6 +1581,7 @@ function tumbleAnim(st, dt, flip) {
 
 function tumbleStart(st, kind) {
   st.kind = kind;
+  if (st === P) clearDaytonaDrift();
   const wallDir = Math.abs(st.d || 0) > WALL - 5 ? Math.sign(st.d) : 0;
   st.spinDir = (kind === 'flip' && wallDir) || Math.sign(st.steer || (Math.random() - .5)) || 1;
   // Pequeña variación según punto, ángulo y velocidad del choque. Se fija al
@@ -1588,6 +1610,71 @@ function advance(st, dt) {
   const u = st.v * Math.cos(st.psi);
   st.dist += u * dt / Math.max(0.3, 1 + k * st.d);
   st.d += st.v * Math.sin(st.psi) * dt;
+}
+// Derrape progresivo de estilo arcade / Daytona: la carrocería vira antes que
+// la dirección real de desplazamiento. La inercia continúa después de soltar
+// el freno; acelerar y contravolante permiten recuperar el control.
+// La sala online usa una física autoritativa externa: no alterar aquí su modelo.
+function clearDaytonaDrift() {
+  P.drift = 0; P.driftT = 0; P.driftDir = 0;
+  P.driftWindow = 0; P.driftShiftWindow = 0; P.driftFlickWindow = 0;
+  P.driftBrakePrev = false; P.driftPrevInput = 0;
+}
+function daytonaDriftTick(dt, inp, brakeA) {
+  if (S.mode !== 'race' || S.mp || P.finished || P.pit || P.pitBypass ||
+      P.tumble > 0 || P.flip > .02) {
+    clearDaytonaDrift(); return 0;
+  }
+  P.driftCooldown = Math.max(0, (P.driftCooldown || 0) - dt);
+  P.driftWindow = Math.max(0, (P.driftWindow || 0) - dt);
+  P.driftShiftWindow = Math.max(0, (P.driftShiftWindow || 0) - dt);
+  P.driftFlickWindow = Math.max(0, (P.driftFlickWindow || 0) - dt);
+  const speed = P.v, steer = P.steer, turn = Math.abs(steer);
+  const brake = !!inp.brake && brakeA > .42;
+  // Un toque de freno abre una ventana corta; mantener el freno demasiado
+  // tiempo no produce una deriva gratuita ni arruina la velocidad.
+  if (brake && !P.driftBrakePrev && speed > 35) P.driftWindow = .39;
+  P.driftBrakePrev = brake;
+  // En AUTOMÁTICO un giro por sí solo NUNCA activa el drift.
+  // En MANUAL se permite el flick de contravolante (3.ª técnica del vídeo).
+  const flick = S.trans === 'manual' && speed > 53 &&
+    Math.abs(P.driftPrevInput || 0) > .75 && Math.abs(inp.steer) > .75 &&
+    Math.sign(P.driftPrevInput) !== Math.sign(inp.steer);
+  if (flick) P.driftFlickWindow = .26;
+  const flickReady = S.trans === 'manual' && P.driftFlickWindow > 0 &&
+    steer * inp.steer > .40;
+  if (P.drift <= .01 && P.driftCooldown <= 0 && speed >= 34 && turn >= .32 &&
+      ((P.driftWindow > 0 && turn >= .36) ||
+       (S.trans === 'manual' && P.driftShiftWindow > 0 && speed >= 42) || flickReady)) {
+    P.drift = .28;
+    P.driftT = 0;
+    P.driftDir = Math.sign(steer) || Math.sign(inp.steer) || 1;
+    P.driftWindow = 0;
+    P.driftShiftWindow = 0;
+    P.driftFlickWindow = 0;
+    if (typeof gpRumble === 'function') gpRumble(75, .12, .22);
+  }
+  P.driftPrevInput = inp.steer;
+  if (P.drift > 0) {
+    P.driftT += dt;
+    const same = steer * P.driftDir > .17;
+    const counter = steer * P.driftDir < -.19;
+    // La deriva dura mientras se la sostenga con volante y acelerador.
+    // Contragirar ayuda a cerrarla; también desaparece de forma gradual
+    // al enderezar, perder velocidad o sostener el freno.
+    const exit = counter || speed < 29 || P.driftT > 5.5 ||
+      (P.driftT > .80 && !same) || (P.driftT > .95 && brake);
+    const target = exit ? 0 : clamp(.54 + turn * .36 + (inp.gas ? .03 : 0), 0, .92);
+    const rate = target > P.drift ? 3.2 : counter ? 4.7 : 2.7;
+    P.drift += (target - P.drift) * (1 - Math.exp(-dt * rate));
+    if (exit && P.drift < .055) {
+      P.drift = 0;
+      P.driftT = 0;
+      P.driftDir = 0;
+      P.driftCooldown = .35;
+    }
+  }
+  return P.drift || 0;
 }
 function stepPlayer(dt, inp) {
   const fr = frameAt(P.dist), k = fr.k;
@@ -1642,15 +1729,21 @@ function stepPlayer(dt, inp) {
     if (P.gear < 3 && P.v / gearMax(P.gear) > 0.93) { P.gear++; P.shiftT = 0.2; }
     else if (P.gear > 0 && P.v / gearMax(P.gear - 1) < 0.62) P.gear--;
   }
-  // Manual: se puede reducir a cualquier velocidad; el motor frena el auto hasta el máximo de esa marcha.
-  if (S.trans === 'manual' && P.gear < 3 && P.v > gearMax(P.gear)) P.v = Math.max(gearMax(P.gear), P.v - 34 * dt);
+  // Gear drifting: un toque breve de 4ª a 1ª/2ª prepara el deslizamiento
+  // sin clavar de golpe el auto a la velocidad máxima de esa marcha.
+  P.gearKickT = Math.max(0, (P.gearKickT || 0) - dt);
+  const gearFlick = S.trans === 'manual' && P.gearKickT > 0 &&
+    P.gear < 3 && P.v > gearMax(P.gear);
+  if (S.trans === 'manual' && !gearFlick && P.gear < 3 && P.v > gearMax(P.gear))
+    P.v = Math.max(gearMax(P.gear), P.v - 34 * dt);
   const rpm = P.v / gearMax(P.gear);
   P.rpm = Math.max(rpm, inp.gas ? 0.18 : 0.1);
   if (P.shiftT > 0) P.shiftT -= dt;
 
-  // Sin modo de derrape ni zonas: al frenar mientras girás, se reduce el agarre lateral.
-  // Al soltar el freno vuelve de manera natural y podés corregir con contravolante.
-  const gA = inp.gasA == null ? (inp.gas ? 1 : 0) : inp.gasA, bA = inp.brakeA == null ? (inp.brake ? 1 : 0) : inp.brakeA;   // 0..1 (teclado = todo o nada)
+  // Freno breve + giro: inicia una deriva que continúa al soltar el freno.
+  // Manual: reducir fuerte a 2.ª/1.ª también permite iniciar la maniobra.
+  const gA = inp.gasA == null ? (inp.gas ? 1 : 0) : inp.gasA, bA = inp.brakeA == null ? (inp.brake ? 1 : 0) : inp.brakeA;
+  const drift = daytonaDriftTick(dt, inp, bA);
   const slipping = inp.brake && bA > 0.5 && P.v > 27 && Math.abs(P.steer) > 0.20;
 
   /* motor y frenos */
@@ -1661,7 +1754,7 @@ function stepPlayer(dt, inp) {
     if (S.trans === 'manual' && rpm < 0.5) { const fl = [0.55, 0.3, 0.12, 0.05][P.gear], q = rpm / 0.5; p = fl + (1 - fl) * Math.pow(q, 1.5); }
     acc = ACC * ST.acc * GA[P.gear] * p * (P.shiftT > 0 ? 0.15 : 1);
     if (rpm >= 1 && P.gear < 3) acc = 0;
-    if (P.gear < 3 && rpm > 1) acc -= ACC * 0.8;
+    if (P.gear < 3 && rpm > 1 && !gearFlick) acc -= ACC * 0.8;
     if (gA < 0.98) {   // acelerador parcial: menos empuje y una velocidad tope proporcional
       if (acc > 0) acc *= gA;
       if (P.v > gearMax(3) * (0.2 + 0.8 * gA)) acc = Math.min(acc, -ACC * 0.35);
@@ -1677,7 +1770,11 @@ function stepPlayer(dt, inp) {
   const maxTurn = aCap / Math.max(P.v, 12);
   // Parado o muy lento el auto no puede girar sobre su eje: el giro crece con la velocidad (y el volante solo ladea un poco la carrocería/cámara).
   const lsx = Math.min(1, P.v / 9), lsw = lsx * lsx * (3 - 2 * lsx);
-  let omega = P.steer * maxTurn * 0.98 * lsw + (1 - Math.abs(P.steer)) * (slipping ? -1.7 : -3.2) * (P.phi - P.psi);
+  let omega = P.steer * maxTurn * 0.98 * lsw +
+    (1 - Math.abs(P.steer)) * (drift > .05 ? -1.35 : slipping ? -1.7 : -3.2) * (P.phi - P.psi);
+  // Durante el drift la cola gira hacia afuera, pero la velocidad conserva
+  // su propia trayectoria. No es una rotación 360° ni un teletransporte.
+  const slipBefore = P.phi - P.psi;
   // El ladeo en parado es suave: se acerca y se suelta despacio (no sigue directo al volante).
   P.yawOff = (P.yawOff || 0) + ((P.steer * 0.14 * (1 - lsw)) - (P.yawOff || 0)) * (1 - Math.exp(-3 * dt));
   if (lsw < 1) omega += (1 - lsw) * 7 * (P.yawOff - (P.phi - P.psi));
@@ -1687,12 +1784,32 @@ function stepPlayer(dt, inp) {
   }
   const u = P.v * Math.cos(P.psi);
   const slip = P.phi - P.psi;
-  const grip = clamp((slipping ? 2.6 : 7) * slip, -maxTurn, maxTurn) * lsw;
+  const gw = clamp(drift / .5, 0, 1);
+  const gripRate = (slipping ? 2.6 : 7) * (1 - gw) + 1.15 * gw;
+  // Drift estilo Daytona: la cola se abre rápido, se ASIENTA en un ángulo (no sigue girando) y la trayectoria cierra
+  // algo más que con agarre (por eso se usa en las curvas), en vez de quedar ancho.
+  const dLim = maxTurn * (1 + .12 * drift);
+  const grip = clamp(gripRate * slip, -dLim, dLim) * lsw;
+  if (drift > .05) {
+    const w = clamp((drift - .05) / .40, 0, 1);                       // mezcla con la conducción normal al entrar/salir
+    const ramp = clamp(drift / .80, 0, 1);                            // el ángulo crece con la intensidad del drift
+    const rateT = maxTurn * 1.12 * (.50 + .50 * Math.max(Math.abs(P.steer), .45)) * lsw;   // giro de trayectoria buscado
+    const want = P.driftDir * clamp(rateT / gripRate, 0, .46) * ramp;                      // ángulo de cola de equilibrio (~18°–26°)
+    // golpe inicial de cola: el arranque del derrape se nota como un latigazo corto
+    const kick = P.driftT < .18 ? P.driftDir * 1.7 * (1 - P.driftT / .18) : 0;
+    const omD = grip + 7.5 * (want - slip) + kick;                    // phi sigue a psi + ángulo buscado → el ángulo se estabiliza
+    omega = omega * (1 - w) + omD * w;
+  }
   P.phi += (omega + k * u) * dt;
   P.psi += (grip + k * u) * dt;
   const sl = P.phi - P.psi;
   if (Math.abs(sl) > 0.78) P.phi = P.psi + Math.sign(sl) * 0.78;
-  acc -= Math.abs(Math.sin(P.phi - P.psi)) * P.v * 1.3;
+  // Menos pérdida de velocidad en un derrape controlado; no se acelera
+  // artificialmente, la marcha y el pedal siguen gobernando el motor.
+  // La deriva mantiene inercia: evitar la resistencia exagerada que perdía
+  // 30-60 km/h al quedar de costado aun acelerando.
+  const sidewaysDrag = 1.3 * (1 - drift) + 0.10 * drift;
+  acc -= Math.abs(Math.sin(P.phi - P.psi)) * P.v * sidewaysDrag;
 
   P.acc = acc;
   P.v = clamp(P.v + acc * dt, 0, MAXV * 1.12 * ST.vK);
@@ -4194,18 +4311,24 @@ function buildCar(def, shared, renderer, isPlayer) {
 /* ---- partículas: humo de derrape y chispas ---- */
 const parts = [];
 function initParticles(scene, tSmoke) {
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < 96; i++) {
     const mat = new THREE.SpriteMaterial({ map: tSmoke, transparent: true, depthWrite: false, opacity: 0 });
     const sp = new THREE.Sprite(mat); sp.visible = false; scene.add(sp);
-    parts.push({ sp, life: 0, max: 1, vx: 0, vy: 0, vz: 0, base: 1, spark: false });
+    parts.push({ sp, life: 0, max: 1, vx: 0, vy: 0, vz: 0, base: 1, spark: false, driftSmoke: false });
   }
 }
-function spawnPart(x, y, z, spark) {
+function spawnPart(x, y, z, spark, driftPower = 0) {
   for (const p of parts) {
     if (p.life > 0) continue;
-    p.life = p.max = spark ? 0.3 : 0.9; p.spark = spark; p.base = spark ? 0.45 : 1.5;
-    p.sp.position.set(x, y, z); p.sp.visible = true; p.sp.material.color.setHex(spark ? 0xffc83a : 0xe6e8ee);
-    p.vx = (Math.random() - 0.5) * (spark ? 6 : 1.2); p.vy = spark ? 1 + Math.random() * 3 : 0.8 + Math.random() * 0.8; p.vz = (Math.random() - 0.5) * (spark ? 6 : 1.2);
+    p.driftSmoke = !spark && driftPower > 0;
+    p.life = p.max = spark ? 0.3 : p.driftSmoke ? 1.20 + Math.random() * .22 : 0.9;
+    p.spark = spark; p.base = spark ? 0.45 : p.driftSmoke ? 1.85 + driftPower * .85 : 1.5;
+    p.sp.position.set(x, y, z); p.sp.visible = true;
+    p.sp.material.color.setHex(spark ? 0xffc83a : p.driftSmoke ? 0xf2f2f0 : 0xe6e8ee);
+    const spread = spark ? 6 : p.driftSmoke ? 1.7 : 1.2;
+    p.vx = (Math.random() - 0.5) * spread;
+    p.vy = spark ? 1 + Math.random() * 3 : p.driftSmoke ? 0.58 + Math.random() * 0.48 : 0.8 + Math.random() * 0.8;
+    p.vz = (Math.random() - 0.5) * spread;
     return;
   }
 }
@@ -4216,8 +4339,9 @@ function updateParts(dt) {
     if (p.life <= 0) { p.sp.visible = false; continue; }
     const t = p.life / p.max;
     const pos = p.sp.position; pos.set(pos.x + p.vx * dt, pos.y + p.vy * dt, pos.z + p.vz * dt);
-    p.sp.material.opacity = p.spark ? t : t * 0.5;
-    const sc = p.spark ? p.base : p.base * (1 + (1 - t) * 2.4); p.sp.scale.set(sc, sc, 1);
+    p.sp.material.opacity = p.spark ? t : p.driftSmoke ? Math.min(0.73, t * .79) : t * .5;
+    const sc = p.spark ? p.base : p.base * (1 + (1 - t) * (p.driftSmoke ? 2.75 : 2.4));
+    p.sp.scale.set(sc, sc, 1);
   }
 }
 let emitT = 0;
@@ -4598,6 +4722,8 @@ function updateCamera(st, dt, snap) {
   const playerTumbling = st === P && st.tumble > 0 && (S.mode === 'race' || S.finishRollPending);
   const a = playerTumbling && st.kind === 'spin' ? R3.camAng
     : playerTumbling && st.kind === 'flip' ? st.psi
+    // En drift, la cámara prioriza la trayectoria, no el giro de la cola.
+    : st === P && P.drift > .06 ? .16 * st.phi + .84 * st.psi
     : 0.45 * st.phi + 0.55 * st.psi;
   R3.camAng += (a - R3.camAng) * (snap ? 1 : Math.min(1, dt * 6));
   const ca = Math.cos(R3.camAng), sa = Math.sin(R3.camAng);
@@ -4862,18 +4988,29 @@ function drawRadar() {
   const x = HW - 146, y = 84, w = 132, h = 104;
   hx.fillStyle = 'rgba(6,14,40,.62)'; hx.fillRect(x, y, w, h);
   corners(x, y, w, h, 14);
-  const cx = x + w / 2, py = y + h * 0.8;
+  // El jugador queda SIEMPRE en el centro. Escala fija en metros: lo que se ve en el radar es lo que pasa en la pista
+  // (largo y ancho reales de cada auto, así que dos autos solo se tocan en el radar si de verdad se tocan).
+  const cx = x + w / 2, cy = y + h / 2, RNG = 32, sx = 3.6, sy = (h / 2 - 3) / RNG;
   hx.save(); hx.beginPath(); hx.rect(x + 2, y + 2, w - 4, h - 4); hx.clip();
-  hx.strokeStyle = 'rgba(255,255,255,.18)'; hx.lineWidth = 1;
-  for (const lx of [-9, -3, 3, 9]) { hx.beginPath(); hx.moveTo(cx + lx * 3.4, y); hx.lineTo(cx + lx * 3.4, y + h); hx.stroke(); }
+  // Autos: del más lejano al más cercano al jugador, con su tamaño real
+  const vis = [];
   for (const c of cars) {
     if (c.unused) continue;
     const g = cdiff(c.dist - P.dist);
-    if (g < -42 || g > 140) continue;
-    hx.fillStyle = c.color; hx.fillRect(cx + (c.d - P.d) * 3.4 - 3.5, py - g * 0.52 - 5, 7, 10);
-    hx.strokeStyle = '#000'; hx.lineWidth = 1; hx.strokeRect(cx + (c.d - P.d) * 3.4 - 3.5, py - g * 0.52 - 5, 7, 10);
+    if (g < -RNG - 4 || g > RNG + 4) continue;
+    vis.push([g, c]);
   }
-  hx.fillStyle = '#ffffff'; hx.beginPath(); hx.moveTo(cx, py - 7); hx.lineTo(cx + 5, py + 6); hx.lineTo(cx - 5, py + 6); hx.closePath(); hx.fill();
+  vis.sort((p, q) => Math.abs(q[0]) - Math.abs(p[0]));
+  const cw = Math.max(8, CAR_WD * sx), ch = Math.max(8, CAR_L * sy);
+  for (const [g, c] of vis) {
+    const px = Math.round(cx + (c.d - P.d) * sx - cw / 2), py = Math.round(cy - g * sy - ch / 2);
+    hx.fillStyle = c.color; hx.fillRect(px, py, cw, ch);
+    hx.strokeStyle = '#000'; hx.lineWidth = 1; hx.strokeRect(px + .5, py + .5, cw - 1, ch - 1);
+  }
+  // Jugador: triángulo en el centro, orientado según hacia dónde apunta el auto (sigue el derrape y la reversa)
+  hx.translate(cx, cy); hx.rotate(P.phi || 0);
+  hx.fillStyle = '#ffffff'; hx.strokeStyle = '#06102a'; hx.lineWidth = 1.5;
+  hx.beginPath(); hx.moveTo(0, -6.5); hx.lineTo(4.4, 5.5); hx.lineTo(-4.4, 5.5); hx.closePath(); hx.stroke(); hx.fill();
   hx.restore();
   text('TRAFFIC', x + w / 2, y + h + 18, 15, '#ffffff', 'center', F2, 4);
 }
@@ -6737,9 +6874,19 @@ function render(dt) {
   if (S.mode !== 'menu' && S.mode !== 'timeout' && P.tumble <= 0) {
     const b = playerMesh.b, slipA = Math.abs(P.phi - P.psi);
     emitT += dt;
-    if (((slipA > 0.1 && P.v > 25) || (P.braking && P.v > 45)) && emitT > 0.04) {
+    const drifting = !S.mp && S.mode === 'race' && P.drift > .20 && P.v > 34;
+    const smoky = drifting || (P.braking && P.v > 45 && slipA > .10) || (slipA > .32 && P.v > 32);
+    const interval = drifting ? (PERF.eco ? .067 : .038) : .075;
+    if (smoky && emitT > interval) {
       emitT = 0;
-      for (const sx of [1.15, -1.15]) spawnPart(b[0] + b[3] * sx + b[9] * -1.5, b[1] + b[4] * sx + b[10] * -1.5 + 0.3, b[2] + b[5] * sx + b[11] * -1.5, false);
+      for (const sx of [1.15, -1.15]) {
+        const x = b[0] + b[3] * sx + b[9] * -1.76;
+        const y = b[1] + b[4] * sx + b[10] * -1.76 + .30;
+        const z = b[2] + b[5] * sx + b[11] * -1.76;
+        spawnPart(x, y, z, false, drifting ? P.drift : 0);
+        if (drifting && P.drift > .56 && !PERF.eco) // nube espesa desde ambas ruedas traseras
+          spawnPart(x + (Math.random() - .5) * .46, y + .12, z + (Math.random() - .5) * .46, false, P.drift * .75);
+      }
     }
     if (P.wallT > 0.05 && P.v > 8 && Math.random() < 0.7) {
       const sg = P.d >= 0 ? -1 : 1;
@@ -6943,28 +7090,40 @@ function setPause(p) {
   if (S.mp) return;   // en multijugador el mundo no se detiene
   S.paused = p;
   if (p) { rearHoldH = false; S.camBlend = null; }
-  if (p && A.c) { try { A.eg.gain.value = 0; A.ng.gain.value = 0; A.ig.gain.value = 0; } catch (e) { } }
+  if (p && A.c) { try { A.eg.gain.value = 0; A.ng.gain.value = 0; A.ig.gain.value = 0; if (A.tireGain) A.tireGain.gain.value = 0; if (A.tireToneGain) A.tireToneGain.gain.value = 0; } catch (e) { } }
 }
-function shift(dirn) {
-  if (S.mode !== 'race' || S.trans !== 'manual' || S.paused) return;
-  const g = P.gear + dirn;
-  if (g < 0 || g > 3) return;
-  const r0 = P.v / gearMax(P.gear);
-  if (dirn > 0 && r0 > 0.85 && r0 < 1.03) { P.v += 1.4; beep(620, 0.06, 'square', 0.06); }
-  P.gear = g; P.shiftT = 0.1; beep(300, 0.05, 'square', 0.05);
+function setGear(g) {
+  if (S.mode !== 'race' || S.trans !== 'manual' || S.paused || S.pm ||
+      P.tumble > 0 || P.pit || P.finished) return;
+  if (g < 0 || g > 3 || g === P.gear) return;
+  const old = P.gear, r0 = P.v / gearMax(old);
+  if (g > old && r0 > .85 && r0 < 1.03) { P.v += 1.4; beep(620, .06, 'square', .06); }
+  // 4→1→3→4 y 4→2→4: una reducción puntual no frena el auto a 1ª.
+  // Si se mantiene una marcha corta, el frenado de motor vuelve luego.
+  if (g < old && g <= 1 && P.v > 42 && !S.mp) {
+    P.driftShiftWindow = .72;
+    P.gearKickT = .72;
+  } else if (g === 3) P.gearKickT = 0; // 1ª→3ª conserva el impulso durante el flick
+  P.gear = g;
+  P.shiftT = (P.drift > .12 || P.gearKickT > 0) ? .045 : .10;
+  carBeep(315 + g * 85, .045, 'triangle', .045);
 }
+function shift(dirn) { setGear(P.gear + dirn); }
 
-// Todas las teclas son configurables, incluidos los accesos secundarios tradicionales.
+// Conducción únicamente con FLECHAS. A/S/D/F son cambios DIRECTOS de caja manual.
+// X/Z siguen disponibles para mandar/gatillos y controles de pantalla táctil.
 const KEY_DEFAULTS = {
-  up:['ArrowUp','KeyW'], down:['ArrowDown','KeyS','Space'], left:['ArrowLeft','KeyA'], right:['ArrowRight','KeyD'],
+  up:['ArrowUp'], down:['ArrowDown','Space'], left:['ArrowLeft'], right:['ArrowRight'],
+  gear1:['KeyA'], gear2:['KeyS'], gear3:['KeyD'], gear4:['KeyF'],
   shiftUp:['KeyX','KeyE'], shiftDown:['KeyZ','KeyQ'], camera:['KeyV'], hold:['KeyH'], pause:['KeyP'],
   view1:['Digit1'], view2:['Digit2'], view3:['Digit3'], view4:['Digit4']
 };
-const KEY_LABELS = { up:'ACCELERATE',down:'BRAKE',left:'STEER LEFT',right:'STEER RIGHT',shiftUp:'SHIFT UP',
-  shiftDown:'SHIFT DOWN',camera:'CHANGE CAMERA',hold:'H VIEW',pause:'PAUSE',
+const KEY_LABELS = { up:'ACCELERATE',down:'BRAKE',left:'STEER LEFT',right:'STEER RIGHT',
+  gear1:'1ST GEAR',gear2:'2ND GEAR',gear3:'3RD GEAR',gear4:'4TH GEAR',
+  shiftUp:'SHIFT UP',shiftDown:'SHIFT DOWN',camera:'CHANGE CAMERA',hold:'H VIEW',pause:'PAUSE',
   view1:'CAMERA 1',view2:'CAMERA 2',view3:'CAMERA 3',view4:'CAMERA 4' };
 let KEY_BINDS = Object.fromEntries(Object.entries(KEY_DEFAULTS).map(([k,v])=>[k,v.slice()]));
-try { const saved = JSON.parse(localStorage.getItem('cabKeysV1') || 'null');
+try { const saved = JSON.parse(localStorage.getItem('cabKeysV2') || 'null');
   if (saved && typeof saved === 'object' && Object.keys(KEY_DEFAULTS).every(k => Array.isArray(saved[k]) && saved[k].length === KEY_DEFAULTS[k].length && saved[k].every(c => typeof c === 'string' && c.length < 40))) {
     const used = Object.values(saved).flat();
     if (new Set(used).size === used.length && !used.some(c => ['Escape','Enter','Tab','NumpadEnter'].includes(c))) KEY_BINDS = saved;
@@ -7148,22 +7307,22 @@ function optCanvasDraw() {
 
   const entries = Object.entries(KEY_BINDS);
   for (let i=0;i<entries.length;i++) {
-    const [act,codes]=entries[i], col=i<7 ? 0 : 1, row=col===0 ? i : i-7;
-    const x=76 + col*326, y=198 + row*21, w=322;
-    optLine(x,y,w,21,row%2,false);
-    optTxt(KEY_LABELS[act],x+9,y+9.5,12.3,'#fff','left',166);
+    const half=Math.ceil(entries.length/2);
+    const [act,codes]=entries[i], col=i<half ? 0 : 1, row=col===0 ? i : i-half;
+    const x=76 + col*326, y=198 + row*18, w=322;
+    optLine(x,y,w,18,row%2,false);
+    optTxt(KEY_LABELS[act],x+9,y+9,11.7,'#fff','left',166);
     const keyX=x+170, keyArea=145, keyGap=3;
     const keyW=(keyArea-(codes.length-1)*keyGap)/codes.length;
     codes.forEach((code,j)=>{
-      // BRAKE tiene tres atajos (↓, S, SPACE): caben los tres en su propia fila.
       const bx=keyX+j*(keyW+keyGap), bw=keyW;
       const pending=keyCapture && keyCapture.act===act && keyCapture.i===j;
       if (pending) {
-        const ix=optRect(bx,y+2,bw,17,'key',{act,i:j});
-        hx.fillStyle='#ffd21a'; hx.fillRect(bx,y+2,bw,17);
-        hx.strokeStyle='#fff'; hx.lineWidth=2; hx.strokeRect(bx+1,y+3,bw-2,15);
-        optTxt('PRESS...',bx+bw/2,y+10.5,10.5,'#151515','center',bw-6);
-      } else optButton(keyFriendly(code), bx,y+2,bw,17,'key',{act,i:j});
+        const ix=optRect(bx,y+1,bw,15,'key',{act,i:j});
+        hx.fillStyle='#ffd21a'; hx.fillRect(bx,y+1,bw,16);
+        hx.strokeStyle='#fff'; hx.lineWidth=2; hx.strokeRect(bx+1,y+2,bw-2,14);
+        optTxt('PRESS...',bx+bw/2,y+8.5,10.5,'#151515','center',bw-6);
+      } else optButton(keyFriendly(code), bx,y+1,bw,16,'key',{act,i:j});
     });
   }
   const status = $('optKeyStatus').textContent;
@@ -7254,7 +7413,7 @@ function resetKeyBinds() {
   KEY_BINDS=Object.fromEntries(Object.entries(KEY_DEFAULTS).map(([k,v])=>[k,v.slice()]));
   keyCapture=null; rebuildKeymap();
   for (const k in keys) keys[k]=false;
-  try { localStorage.removeItem('cabKeysV1'); } catch(e) {}
+  try { localStorage.removeItem('cabKeysV2'); } catch(e) {}
   $('optKeyStatus').textContent='DEFAULT KEYS RESTORED'; optionsRefresh();
 }
 function bindNewKey(code) {
@@ -7271,7 +7430,7 @@ function bindNewKey(code) {
   }
   keyCapture=null; rebuildKeymap();
   for (const k in keys) keys[k]=false;
-  try { localStorage.setItem('cabKeysV1', JSON.stringify(KEY_BINDS)); } catch(e) {}
+  try { localStorage.setItem('cabKeysV2', JSON.stringify(KEY_BINDS)); } catch(e) {}
   $('optKeyStatus').textContent='KEY SAVED'; optionsRefresh();
 }
 rebuildKeymap();
@@ -7355,7 +7514,8 @@ window.addEventListener('keydown', e => {
   if (k) { keys[k] = true; if (GP.src !== 'kb') { GP.src = 'kb'; GP.base = null; } e.preventDefault(); return; }
   if (act === 'hold') { if (raceCameraUnlocked()) { rearHoldH = true; S.camBlend = null; } e.preventDefault(); return; }
   if (e.repeat) return;
-  if (act === 'shiftUp') shift(1);
+  if (/^gear[1-4]$/.test(act || '')) setGear(+act.slice(4) - 1);
+  else if (act === 'shiftUp') shift(1);
   else if (act === 'shiftDown') shift(-1);
   else if (act === 'camera') selectRaceCamera((S.view + 1) % VIEWS.length);
   else if (act && /^view[1-4]$/.test(act)) selectRaceCamera(+act.slice(4) - 1);
