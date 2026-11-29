@@ -380,6 +380,7 @@ body.cabinet-on #optionsPanel {
   overflow:hidden;
 }
 body.cabinet-on #optionsPanel::before {
+  display:none;   /* sin viñeta propia: oscurecía los costados y Options se veía más oscuro que Scoreboard y el lobby */
   content:""; position:absolute; inset:0; z-index:1; pointer-events:none;
   border-radius:inherit;
   background:
@@ -586,7 +587,7 @@ __fontsReady.then(() => {
 const TAU = Math.PI * 2;
 const HALF = 15, WALL = 16.6, CAR_L = 4.9, CAR_WD = 2.1;
 const MAXV = 83.3, ACC = 19, BRAKE = 36;
-let LAPS = 4, START_TIME = 50, BONUS = 40; const NCARS = 19;
+let LAPS = 4, START_TIME = 50, BONUS = 40; const NCARS = 23;   // 23 rivales + el #41 = 24 autos (máximo)
 /* Opciones de carrera (pantalla que aparece al elegir ARCADE o FREE MODE). Solo un jugador: en multijugador todo queda en NORMAL. */
 const BASE_LAPS = 4;   // vueltas de BEGINNER en NORMAL
 const DIFFS = [   // ritmo de los NPC, agarre en curva, cantidad de errores
@@ -1122,10 +1123,14 @@ const LIV = [
   ['#f4a261', '#264653', '#f4f7fb'], ['#6a4c93', '#f4f7fb', '#ffd23f'], ['#8ac926', '#14161c', '#f4f7fb'], ['#ff6b9d', '#6a4c93', '#f4f7fb'],
   ['#2b2d42', '#e63946', '#ffd23f'], ['#1d3557', '#f4f7fb', '#e63946'], ['#c1121f', '#14161c', '#f4f7fb'], ['#00a6d6', '#f4f7fb', '#14161c'],
   ['#ff7b00', '#14161c', '#f4f7fb'], ['#3a5a40', '#f4f7fb', '#ffd23f'], ['#7b2cbf', '#ffd23f', '#f4f7fb'], ['#d90368', '#f4f7fb', '#14161c'],
-  ['#0b6e4f', '#ffd23f', '#f4f7fb'], ['#9d0208', '#f4f7fb', '#ffd23f'], ['#118ab2', '#ffd166', '#14161c']];
-const NUMS = ['3', '7', '12', '17', '21', '24', '27', '33', '38', '44', '48', '52', '57', '66', '71', '77', '83', '88', '94'];
-const SPONS = ['TURBO', 'ZETA', 'ROUTE 500', 'PISTON', 'NORTH', 'ARENA', 'VOLT', 'NITRO', 'EAGLE', 'DELTA', 'COBRA', 'ORBIT', 'RED LINE', 'THUNDER', 'MAGMA', 'KODIAK', 'SONIC', 'AMBER', 'PHOENIX'];
-const TAGS = ['RACING', 'SPEEDWAY', 'MOTOR CLUB', 'FULL BOOST', 'ROAD KING', 'THUNDER RUN', 'SUPER STOCK', 'FAST LANE', 'POLE STAR', 'NITRO TEAM', 'POWER LINE', 'OVERTAKE'];
+  ['#0b6e4f', '#ffd23f', '#f4f7fb'], ['#9d0208', '#f4f7fb', '#ffd23f'], ['#118ab2', '#ffd166', '#14161c'],
+  // 10 libreas nuevas (autos 20 a 29): ninguna repite combinación de colores con las anteriores
+  ['#8d99ae', '#e63946', '#14161c'], ['#7f4f24', '#f4f7fb', '#ffd23f'], ['#00f5d4', '#14161c', '#ff6b9d'], ['#590d22', '#ffd23f', '#f4f7fb'],
+  ['#6b705c', '#ffe8d6', '#cb997e'], ['#a2d2ff', '#1d3557', '#e63946'], ['#073b4c', '#ffd166', '#06d6a0'], ['#ef476f', '#073b4c', '#f4f7fb'],
+  ['#bc6c25', '#fefae0', '#283618'], ['#212529', '#c7f464', '#f4f7fb']];
+const NUMS = ['3', '7', '12', '17', '21', '24', '27', '33', '38', '44', '48', '52', '57', '66', '71', '77', '83', '88', '94', '5', '9', '14', '19', '29', '36', '55', '63', '69', '99'];
+const SPONS = ['TURBO', 'ZETA', 'ROUTE', 'PISTON', 'NORTH', 'ARENA', 'VOLT', 'NITRO', 'EAGLE', 'DELTA', 'COBRA', 'ORBIT', 'RUBY', 'STORM', 'MAGMA', 'KODIAK', 'SONIC', 'AMBER', 'FENIX', 'ATLAS', 'BOLT', 'CROWN', 'DRAGON', 'FALCON', 'ARCTIC', 'HAWK', 'IGNIS', 'JAGUAR', 'LYNX'];   // todos entran enteros en el costado (máx. 6 letras)
+const TAGS = ['RACING', 'SPEEDWAY', 'MOTOR CLUB', 'FULL BOOST', 'ROAD KING', 'THUNDER RUN', 'SUPER STOCK', 'FAST LANE', 'POLE STAR', 'NITRO TEAM', 'POWER LINE', 'OVERTAKE', 'GRAND PRIX', 'TURBO CLUB', 'HIGH SPEED', 'DRIVE TEAM', 'APEX', 'OVERDRIVE', 'SPEED KINGS', 'ROAD RUNNERS', 'CHAMPION', 'CIRCUIT', 'LAP MASTERS', 'REDLINE CREW', 'PRO RACING', 'STREET KINGS', 'FAST TRACK', 'FULL POWER', 'BLACK FLAG'];
 const PLAYER_DEF = { color: PBLUE, sec: '#e1252b', accent: '#16c878', text: '#ffe12a', num: '41', spons: 'GALLOP', tag: 'HORNET', isPlayer: true };
 
 function resetPlayer() {
@@ -1149,7 +1154,7 @@ function makeCars() {
       v: 0, phi: 0, psi: 0, run: false, fin: 0,
       base: (0.78 + 0.2 * (i / (NCARS - 1)) + (r - 0.5) * 0.03) * MAXV,
       color: lv[0], sec: lv[1], accent: lv[2],
-      num: NUMS[(i * 5) % NUMS.length], spons: SPONS[(i * 7) % SPONS.length], tag: TAGS[(i * 3) % TAGS.length], ddt: 0,
+      num: NUMS[(i * 5) % NUMS.length], spons: SPONS[(i * 7) % SPONS.length], tag: TAGS[i % TAGS.length], ddt: 0,
       skill: 0.965 + Math.random() * 0.07, err: 0.35 + Math.random() * 1.5, mistakeT: 25 + Math.random() * 300, brakeCD: 30 + Math.random() * 300, brakeT: 0, mistake: 0, safe: 0, tumble: 0, sv: 0
     });
     assignPersona(cars[cars.length - 1], i, packLvl);
@@ -3719,6 +3724,31 @@ function basisQuat(xx, xy, xz, yx, yy, yz, zx, zy, zz) {
   return [x, y, z, w];
 }
 
+
+/* Color de texto de los NPC: sale de la librea (acento, secundario o complementario) ajustado para contrastar con el fondo, con contorno oscuro/claro. */
+const _lum = h => { const n = parseInt(h.slice(1), 16); const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }; return .2126 * f((n >> 16) & 255) + .7152 * f((n >> 8) & 255) + .0722 * f(n & 255); };
+const _con = (a, b) => { const x = _lum(a), y = _lum(b); return (Math.max(x, y) + .05) / (Math.min(x, y) + .05); };
+function _hsl(h) { const n = parseInt(h.slice(1), 16); let r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255; const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn; let hh = 0, ss = 0; if (d) { ss = d / (1 - Math.abs(2 * l - 1)); hh = mx === r ? ((g - b) / d + (g < b ? 6 : 0)) : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh *= 60; } return [hh, ss, l]; }
+function _hex(h, s, l) { const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join(''); }
+function npcInk(def, bg, k) {
+  const key = (def.color || '') + (def.sec || '') + (def.accent || '') + bg + (k || 0);
+  npcInk.c = npcInk.c || {}; if (npcInk.c[key]) return npcInk.c[key];
+  const hb = _hsl(bg), cands = [def.accent, def.sec, _hex((hb[0] + 180) % 360, .9, .55), '#ffd23f'];
+  if (k) cands.reverse();
+  let fill = null;
+  for (const cd of cands) {
+    if (!cd || cd === bg) continue;
+    const [h, s0] = _hsl(cd); if (s0 < .35) continue;                       // grises/blancos no cuentan como "color"
+    const dh = Math.min(Math.abs(h - hb[0]), 360 - Math.abs(h - hb[0]));
+    if (dh < 28 && hb[1] > .3) continue;                                    // mismo tono que el fondo: se pierde
+    const dark = _lum(bg) > .3;
+    for (let l = dark ? .32 : .62; dark ? l >= .16 : l <= .86; l += dark ? -.03 : .03) { const t = _hex(h, Math.max(s0, .75), l); if (_con(t, bg) >= 3.6) { fill = t; break; } }
+    if (fill) break;
+  }
+  if (!fill) fill = _lum(bg) > .3 ? '#14161c' : '#ffffff';
+  const stroke = _lum(fill) > _lum(bg) ? '#0b1022' : '#fbfcff';
+  return npcInk.c[key] = { fill, stroke };
+}
 function isLight(hex) { const n = parseInt(hex.slice(1), 16); return (((n >> 16) & 255) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150; }
 function numberText(c, str, x, y, size, def) {
   const light = isLight(def.color);
@@ -3825,21 +3855,21 @@ function paintSide(c, w, h, def) {
   const nms = c.measureText(def.num), nW = (nms.actualBoundingBoxRight || nms.width) + (nms.actualBoundingBoxLeft || 0), nA = nms.actualBoundingBoxAscent || h * .5, nD = nms.actualBoundingBoxDescent || 0;
   c.translate(w * .525, h * .48 + (nA - nD) / 2); c.transform(1, 0, -.16, 1, 0, 0);
   const nX = -nW / 2 + (nms.actualBoundingBoxLeft || 0) - .08 * (nA - nD);
-  c.lineWidth = h * .10; c.strokeStyle = lt ? '#ffffff' : '#111114'; c.strokeText(def.num, nX, 0);
-  c.lineWidth = h * .026; c.strokeStyle = def.accent; c.strokeText(def.num, nX, 0);
-  c.fillStyle = lt ? '#14161c' : '#ffffff'; c.fillText(def.num, nX, 0); c.restore();
+  { const ik = npcInk(def, def.color, 0);
+  c.lineWidth = h * .10; c.strokeStyle = ik.stroke; c.strokeText(def.num, nX, 0);
+  c.fillStyle = ik.fill; c.fillText(def.num, nX, 0); } c.restore();
   const short = shortSideCaps(def.spons);
   const small = shortTagName(def.tag) || 'TEAM';
   c.textBaseline = 'middle'; c.lineJoin = 'round';
   c.textAlign = 'right';
   c.font = '900 ' + Math.round(h * .16) + 'px ' + F1;
-  c.lineWidth = Math.max(2, h * .038); c.strokeStyle = lt ? '#ffffff' : '#0d1530'; c.fillStyle = lt ? '#14161c' : '#ffffff';
+  { const ik = npcInk(def, def.color, 0); c.lineWidth = Math.max(2, h * .038); c.strokeStyle = ik.stroke; c.fillStyle = ik.fill; }
   c.strokeText(short, w * .93, h * .17, w * .24); c.fillText(short, w * .93, h * .17, w * .24);
-  c.font = '700 ' + Math.round(h * .072) + 'px ' + F2; c.lineWidth = Math.max(2, h * .018); c.strokeStyle = ol; c.fillStyle = txt;
+  c.font = '700 ' + Math.round(h * .072) + 'px ' + F2; { const ik = npcInk(def, def.color, 0); c.lineWidth = Math.max(2, h * .018); c.strokeStyle = ik.stroke; c.fillStyle = ik.fill; }
   c.strokeText(small, w * .91, h * .28, w * .20); c.fillText(small, w * .91, h * .28, w * .20);
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
   c.font = '900 ' + Math.round(h * .18) + 'px ' + F1;
-  c.lineWidth = Math.max(3, h * .04); c.strokeStyle = isLight(def.sec) ? '#ffffff' : '#0d1530'; c.fillStyle = isLight(def.sec) ? '#14161c' : '#ffffff';
+  { const ik = npcInk(def, def.color, 0); c.lineWidth = Math.max(3, h * .04); c.strokeStyle = ik.stroke; c.fillStyle = ik.fill; }
   c.strokeText(short, w * .52, h * .855, w * .38); c.fillText(short, w * .52, h * .855, w * .38);
   // Calcas chicas de sponsors (como las del HORNET) + filete blanco sobre el acento.
   c.fillStyle = 'rgba(255,255,255,.75)'; c.fillRect(0, h * .705, w, h * .012);
@@ -3980,10 +4010,10 @@ function paintRear(c, w, h, def) {
   c.restore();
   c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
   c.font = '900 ' + Math.round(h * .36) + 'px ' + F1;
-  c.lineWidth = Math.max(3, h * .06); c.strokeStyle = lt ? '#ffffff' : '#0d1530'; c.fillStyle = lt ? '#14161c' : '#ffffff';
+  { const ik = npcInk(def, def.color, 0); c.lineWidth = Math.max(3, h * .06); c.strokeStyle = ik.stroke; c.fillStyle = ik.fill; }
   c.strokeText(short, w * .5, h * .36, w * .62); c.fillText(short, w * .5, h * .36, w * .62);
   c.font = '900 ' + Math.round(h * .12) + 'px ' + F1; c.lineWidth = Math.max(2, h * .03);
-  c.strokeStyle = '#0d1530'; c.fillStyle = isLight(def.accent) ? def.accent : '#ffffff';
+  { const ik = npcInk(def, def.color, 0); c.strokeStyle = ik.stroke; c.fillStyle = ik.fill; }
   c.strokeText(small, w * .5, h * .62, w * .46); c.fillText(small, w * .5, h * .62, w * .46);
   // Paragolpes claro con rayita de acento, como el del HORNET.
   c.fillStyle = 'rgba(244,244,242,.9)'; c.fillRect(w * .16, h * .86, w * .68, h * .055);
@@ -4022,14 +4052,13 @@ function paintHood(c, w, h, def) {
   // Misma tipografía y ladeo que el "Gallop" del protagonista (Georgia cursiva).
   c.save(); c.translate(w * .5, h * .48); c.transform(1, 0, -.18, 1, 0, 0);
   c.font = 'italic 900 ' + Math.round(h * .29) + 'px Georgia, serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-  c.lineWidth = Math.max(2, h * .05); c.strokeStyle = isLight(def.color) ? '#10151c' : '#0d1530';
-  c.fillStyle = isLight(def.color) ? '#171a22' : '#f7f9ff';
+  { const ik = npcInk(def, def.color, 0); c.lineWidth = Math.max(2, h * .05); c.strokeStyle = ik.stroke; c.fillStyle = ik.fill; }
   c.strokeText(capName(def.spons), 0, 0, w * .72); c.fillText(capName(def.spons), 0, 0, w * .72);
   c.restore();
   c.fillStyle = def.accent; c.fillRect(w * .11, 0, w * .025, h); c.fillRect(w * .865, 0, w * .025, h);
   c.fillRect(w * .15, 0, w * .008, h); c.fillRect(w * .842, 0, w * .008, h);
   const ht = shortTagName(def.tag);
-  if (ht) { c.font = '700 ' + Math.round(h * .09) + 'px ' + F2; c.lineWidth = Math.max(2, h * .02); c.strokeStyle = '#0d1530'; c.fillStyle = '#ffffff';
+  if (ht) { c.font = '700 ' + Math.round(h * .09) + 'px ' + F2; const ik = npcInk(def, def.color, 0); c.lineWidth = Math.max(2, h * .02); c.strokeStyle = ik.stroke; c.fillStyle = ik.fill;
     c.strokeText(ht, w * .5, h * .80, w * .5); c.fillText(ht, w * .5, h * .80, w * .5); }
 }
 function paintRoof(c, w, h, def) {
@@ -4053,8 +4082,8 @@ function paintRoof(c, w, h, def) {
     c.save(); c.translate(w * .50, h * .52); c.rotate(Math.PI / 2);
     c.font = '900 ' + Math.round(w * .53) + 'px ' + F1;
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    c.lineWidth = w * .075; c.strokeStyle = lt ? '#ffffff' : '#11151b'; c.strokeText(def.num, 0, 0, h * .85);
-    c.fillStyle = lt ? '#14161c' : '#f5f7fb'; c.fillText(def.num, 0, 0, h * .85);
+    const ik = npcInk(def, def.color, 0); c.lineWidth = w * .075; c.strokeStyle = ik.stroke; c.strokeText(def.num, 0, 0, h * .85);
+    c.fillStyle = ik.fill; c.fillText(def.num, 0, 0, h * .85);
     c.restore();
   }
 }
@@ -4076,16 +4105,16 @@ function paintTrunk(c, w, h, def) {
     c.save(); c.translate(w * .5, h * .28); c.transform(1, 0, -.16, 1, 0, 0);
     c.font = 'italic 900 ' + Math.round(h * .40) + 'px Georgia, serif';
     c.textAlign = 'center'; c.textBaseline = 'middle'; c.lineJoin = 'round';
-    c.lineWidth = h * .045; c.strokeStyle = lt ? '#1a1d24' : '#0d1323'; c.strokeText(short, 0, 0, w * .84);
-    c.fillStyle = lt ? '#101216' : '#f5f7fb'; c.fillText(short, 0, 0, w * .84);
+    { const ik = npcInk(def, def.color, 0); c.lineWidth = h * .045; c.strokeStyle = ik.stroke; c.strokeText(short, 0, 0, w * .84);
+    c.fillStyle = ik.fill; c.fillText(short, 0, 0, w * .84); }
     c.font = '900 ' + Math.round(h * .115) + 'px ' + F1;
-    c.lineWidth = h * .022; c.strokeStyle = lt ? '#242830' : '#111824'; c.fillStyle = lt ? shadeHex(def.accent, .86) : shadeHex(def.accent, 1.08);
+    { const ik = npcInk(def, def.color, 0); c.lineWidth = h * .022; c.strokeStyle = ik.stroke; c.fillStyle = ik.fill; }
     c.strokeText(small, 0, h * .21, w * .60); c.fillText(small, 0, h * .21, w * .60);
     c.restore();
     c.fillStyle = lt ? 'rgba(0,0,0,.72)' : 'rgba(255,255,255,.18)'; c.fillRect(w*.25, h*.68, w*.50, h*.14);
     const backShort = (parseInt(def.num, 10) || 0) % 2 === 0;
     c.font = '900 ' + Math.round(h * .125) + 'px ' + F1;
-    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = lt ? '#ffffff' : '#ffd23f';
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillStyle = npcInk(def, def.color, 0).fill;
     const backLabel = backShort ? shortSideCaps(def.spons) : small;
     c.fillText(backLabel, w * .5, h * .755, w*.44);
     c.restore(); c.fillStyle = def.sec; c.fillRect(0, 0, w * .05, h * 0.25); c.fillRect(w * .95, 0, w * .05, h * 0.25);
@@ -4337,7 +4366,7 @@ function buildCar(def, shared, renderer, isPlayer) {
   } else {
     g.add(new THREE.Mesh(shared.hoodQuad, dm(paintHood, 256, 192)));
   }
-  cab.add(new THREE.Mesh(shared.roofQuad, dm(paintRoof, 256, isPlayer ? 256 : 192)));
+  cab.add(new THREE.Mesh(shared.roofQuad, dm(paintRoof, 256, 256)));
   g.add(new THREE.Mesh(shared.trunkQuad, dm(paintTrunk, isPlayer ? 512 : 384, isPlayer ? 256 : 224)));
 
   const wheels = [], hubs = [];
@@ -4724,6 +4753,7 @@ let fillApplied = false;
 function fillWanted() {
   if (!fillOn || cabinetEnabled || matchMedia('(pointer:coarse)').matches) return false;
   if (S.sel || S.ms || S.cs || S.gs || S.mm || S.rk || S.ro || S.lb || S.mpr || S.mpe || S.optionsOpen) return false;
+  if (S.mode === 'menu' && S.demoT >= TITLE_AT) return false;   // pantalla CABROTONA USA: opaca, no debe verse el juego atrás
   return S.mode === 'race' || S.mode === 'countdown' || S.mode === 'timeout' || S.mode === 'finish' || S.mode === 'menu';
 }
 let fillBgOn = false, fillDimOn = false, fbN = 0;
@@ -4865,17 +4895,13 @@ const ROLL_CAM_KEYS = [
   //         avance de mirada, desplazamiento lateral de mirada, altura mirada, FOV
   // Aproximación pausada desde ARRIBA/ATRÁS: varios pasos intermedios
   // evitan el empujón de 43 metros que existía entre 1.20 y 2.48 s.
-  [0.00, -36.0, ROLL_RIGHT-18.0, 29.0,  39.0, ROLL_RIGHT-0.8, 1.20, 68],
-  [0.85, -32.0, ROLL_RIGHT-16.0, 27.0,  32.0, ROLL_RIGHT-0.6, 1.15, 67],
-  [1.55, -25.0, ROLL_RIGHT-12.0, 22.0,  24.0, ROLL_RIGHT-0.4, 1.12, 66],
-  [2.25, -12.0, ROLL_RIGHT+1.0,  15.0,   7.0, ROLL_RIGHT,     1.10, 64],
-  [2.90,   5.0, ROLL_RIGHT+6.0,   5.9,   4.0, ROLL_RIGHT,     1.07, 62],
-  [3.55,   8.0, ROLL_RIGHT+4.2,   1.55, -2.0, ROLL_RIGHT,     1.02, 61],
-  // Travelling frontal/lateral y regreso atrás: mismo final que la v5.
-  [4.18,   1.5, ROLL_RIGHT+4.4,   1.48,  1.0, ROLL_RIGHT,     1.02, 60],
-  [5.12,  -2.5, ROLL_RIGHT+5.4,   1.75,  2.0, ROLL_RIGHT,     1.02, 59],
-  [5.79,  -4.4, ROLL_RIGHT+3.2,   1.89,  9.5, ROLL_RIGHT,     1.01, 68],
-  [6.42,  -5.9, ROLL_RIGHT,       2.0,  15.0, ROLL_RIGHT,     1.00, 0]
+  // Toma de TV: cámara baja al costado derecho que acompaña al pelotón (se ve el #41 de perfil con los rivales al fondo),
+  // se va soltando hacia atrás y cae detrás del #41, en la vista 3, justo antes del 3-2-1.
+  [0.00,  9.0, ROLL_RIGHT+8.5, 2.0,  0.8, ROLL_RIGHT, 1.00, 54],
+  [1.80,  6.5, ROLL_RIGHT+8.2, 2.0,  0.8, ROLL_RIGHT, 1.00, 54],
+  [3.60,  1.0, ROLL_RIGHT+9.0, 2.0,  1.5, ROLL_RIGHT, 1.00, 55],
+  [5.10, -4.5, ROLL_RIGHT+5.2, 2.1,  6.0, ROLL_RIGHT, 1.00, 60],
+  [6.40,  -5.9, ROLL_RIGHT,     2.0, 15.0, ROLL_RIGHT, 1.00, 0]
 ];
 // Interpolador Hermite con derivadas continuas en cada unión. Cuando una
 // propiedad cambia de sentido, la tangente es 0 en ese fotograma clave;
@@ -6888,89 +6914,71 @@ function rollDrawText(txt, centerY, sz, fill, stroke, sw, slant) {
   hx.drawImage(art.canvas,art.x,art.y,art.w,art.h,
                Math.round((HW-art.w)/2),Math.round(centerY-art.h/2),art.w,art.h);
 }
-// Texto AUTO DRIVE amarillo, desnudo, intermitente y CENTRADO POR PÍXELES.
-// Es exactamente el mismo para Arcade BEGINNER y Free Mode.
+// Presentación de la largada con el mismo lenguaje que el resto del juego:
+// AUTO DRIVE (amarillo, titila, centrado en el velocímetro), cartel rojo "Rolling Start" y cuenta 3-2-1-GO centrada.
 function drawBeginnerRollingHUD() {
   if(!S.rollBeginner || S.mode!=='countdown')return;
   const t=clamp(S.rollTotal-S.cd,0,S.rollTotal);
   const sm=x=>{x=clamp(x,0,1);return x*x*(3-2*x);};
   if(t<6.3){
-    const fade=sm(t/.32)*(1-sm((t-5.9)/.4));
-    const lit=(t%0.78)<0.51?1:0.08;
+    // Con el acelerador apretado: AUTO DRIVE (fijo). Sin apretarlo: "ACCEL ON!" titilando. Sin cursiva, dentro del velocímetro.
+    const fade=sm(t/.32)*(1-sm((t-5.9)/.4)), gas=!!readInput().gas;
+    const lit=(t%0.78)<0.51?1:0.08;   // los dos titilan
     hx.save();hx.globalAlpha=fade*lit;
-    hx.shadowColor='#ffd32a';hx.shadowBlur=lit>.5?9:0;
-    rollDrawText('AUTO DRIVE',266,32,'#ffe522','rgba(11,13,39,.96)',5,false);
+    rollDrawText(gas?'AUTO DRIVE':'ACCEL ON!',(S.freeRun?155:198)-6,26,gas?'#ffe14a':'#ff8a1a','#10224a',5,false);
     hx.restore();
   }
-  // ROLLING START!! — cinta arcade compacta. Inspirada en las proporciones
-  // del original: fina, rectangular y en movimiento; sin banderas, franjas
-  // laterales ni grandes marcos que tapen la carrera.
-  if(t<.20||t>5.60)return;
-  const entrance=sm((t-.20)/1.28);
-  const departure=sm((t-3.62)/1.74);
-  const bw=524, bh=49, cy=331;
-  const cx=lerp(HW+bw/2+24,HW/2,entrance) + (-(HW/2+bw/2+30))*departure;
-  const opacity=sm((t-.20)/.30)*(1-sm((t-5.24)/.36));
-  hx.save();
-  hx.globalAlpha*=opacity;
-  hx.translate(cx,cy);
-
-  // Marco de esquina biselada muy discreta; los dos bordes son paralelos.
-  const ribbon=(inset)=>{
-    const l=-bw/2+inset, r=bw/2-inset, top=-bh/2+inset, bottom=bh/2-inset;
-    const k=5;
-    hx.beginPath();
-    hx.moveTo(l+k,top);hx.lineTo(r-k,top);
-    hx.lineTo(r,top+k);hx.lineTo(r,bottom-k);
-    hx.lineTo(r-k,bottom);hx.lineTo(l+k,bottom);
-    hx.lineTo(l,bottom-k);hx.lineTo(l,top+k);
-    hx.closePath();
-  };
-  hx.save();
-  hx.shadowColor='rgba(0,4,27,.74)';hx.shadowBlur=11;hx.shadowOffsetY=4;
-  ribbon(0);hx.fillStyle='#071035';hx.fill();hx.restore();
-  ribbon(0);
-  const face=hx.createLinearGradient(0,-bh/2,0,bh/2);
-  face.addColorStop(0,'#3857a6');
-  face.addColorStop(.13,'#2a448e');
-  face.addColorStop(.45,'#192f79');
-  face.addColorStop(.55,'#121f59');
-  face.addColorStop(1,'#09123c');
-  hx.fillStyle=face;hx.fill();
-  hx.lineWidth=1.8;hx.strokeStyle='#a6b7f5';hx.stroke();
-  // Un fino reflejo superior, sin estrías ni adornos en los extremos.
-  hx.save();ribbon(3);hx.clip();
-  hx.fillStyle='rgba(231,241,255,.20)';hx.fillRect(-bw/2+12,-bh/2+5,bw-24,1);
-  hx.fillStyle='rgba(0,4,31,.26)';hx.fillRect(-bw/2+12,bh/2-7,bw-24,1.3);
-  const highlightX=-bw/2+sm((t-.32)/1.7)*(bw+85);
-  const highlight=hx.createLinearGradient(highlightX-45,0,highlightX+45,0);
-  highlight.addColorStop(0,'rgba(255,255,255,0)');
-  highlight.addColorStop(.5,'rgba(255,255,255,.11)');
-  highlight.addColorStop(1,'rgba(255,255,255,0)');
-  hx.fillStyle=highlight;hx.fillRect(highlightX-45,-bh/2,90,bh);
+  // Cinta roja (mismo estilo de los carteles) que cruza la pantalla de derecha a izquierda sin detenerse.
+  if(t<.25||t>5.6)return;
+  const bw=400, p=clamp((t-.25)/5.1,0,1), ry=376, rh=42;
+  const cx=lerp(HW+bw/2+10+120,-bw/2-10,p);
+  const carX=cx-bw/2-84, gy=ry+rh+2;   // fijo: sin rebote vertical
+  // soga entre el pace car y la cinta
+  hx.save();hx.strokeStyle='#161616';hx.lineWidth=2.2;hx.beginPath();hx.moveTo(carX+58,gy-13);
+  hx.quadraticCurveTo((carX+58+cx-bw/2)/2,gy-6,cx-bw/2+3,ry+rh/2);hx.stroke();hx.restore();
+  dyPlate('ROLLING START!!',cx,ry,bw,rh,28);   // el texto va una sola vez, centrado en la cinta
+  drawPaceCar(carX,gy,t);
+}
+// Pace car (safety car) en 2D, de perfil y mirando a la izquierda: blanco con franjas y barra de luces ámbar. Diseño propio.
+function drawPaceCar(cx,gy,t){
+  hx.save();hx.translate(cx,gy);
+  hx.fillStyle='rgba(0,0,0,.28)';hx.beginPath();hx.ellipse(0,-1,62,4,0,0,Math.PI*2);hx.fill();
+  const body=()=>{hx.beginPath();hx.moveTo(-61,-9);hx.lineTo(-61,-19);hx.lineTo(-52,-23);hx.lineTo(-24,-26);hx.lineTo(-9,-40);
+    hx.lineTo(21,-40);hx.lineTo(37,-26);hx.lineTo(57,-24);hx.lineTo(61,-20);hx.lineTo(61,-9);hx.lineTo(55,-6);hx.lineTo(-55,-6);hx.closePath();};
+  body();hx.fillStyle='#070707';hx.fill();hx.lineWidth=3;hx.strokeStyle='#070707';hx.lineJoin='round';hx.stroke();
+  const g=hx.createLinearGradient(0,-40,0,-6);g.addColorStop(0,'#f0392e');g.addColorStop(.55,'#d6150f');g.addColorStop(1,'#8f0b08');
+  body();hx.fillStyle=g;hx.fill();
+  hx.save();body();hx.clip();
+  hx.fillStyle='#ffd21a';hx.fillRect(-62,-14.6,124,2.6);      // línea amarilla
+  hx.fillStyle='#1c5fe0';hx.fillRect(-62,-11.4,124,2.6);      // línea azul
+  hx.fillStyle='rgba(0,0,0,.22)';hx.fillRect(-62,-8.4,124,3);  // faldón
   hx.restore();
-
-  // Letras doradas más compactas, contorno legible y centradas a la cinta.
-  const legend='ROLLING START!!';
-  hx.font='italic 400 34px '+F1;
-  hx.textAlign='center';hx.textBaseline='middle';hx.lineJoin='round';
-  hx.lineWidth=5;hx.strokeStyle='#050a2b';
-  hx.strokeText(legend,0,2);
-  const ink=hx.createLinearGradient(0,-18,0,21);
-  ink.addColorStop(0,'#fffbd2');
-  ink.addColorStop(.37,'#fff575');
-  ink.addColorStop(.72,'#ffc74a');
-  ink.addColorStop(1,'#f39a27');
-  hx.fillStyle=ink;hx.fillText(legend,0,2);
+  hx.beginPath();hx.moveTo(-21,-27);hx.lineTo(-8,-38);hx.lineTo(4,-38);hx.lineTo(4,-27);hx.closePath();   // ventanilla delantera
+  hx.moveTo(8,-27);hx.lineTo(8,-38);hx.lineTo(20,-38);hx.lineTo(34,-27);hx.closePath();                   // ventanilla trasera
+  hx.fillStyle='#16233f';hx.fill();
+  hx.fillStyle='rgba(255,255,255,.30)';hx.beginPath();hx.moveTo(-17,-28);hx.lineTo(-9,-36);hx.lineTo(-4,-36);hx.lineTo(-12,-28);hx.fill();
+  // barra de luces
+  const on=Math.floor(t*8)%2===0;
+  hx.fillStyle='#161616';hx.fillRect(-3,-44,22,4.5);
+  hx.fillStyle=on?'#ffc21a':'#b57a00';hx.fillRect(-2,-43.5,9.5,3.3);
+  hx.fillStyle=on?'#a8400a':'#ff6a1a';hx.fillRect(8,-43.5,9.5,3.3);
+  if(on){hx.fillStyle='rgba(255,194,26,.30)';hx.beginPath();hx.arc(2,-42,9,0,Math.PI*2);hx.fill();}
+  // faros, cola y texto
+  hx.fillStyle='#ffe98a';hx.fillRect(-61,-20,3,4.5);
+  hx.fillStyle='#e0261c';hx.fillRect(59,-23,2.5,4);
+    // ruedas
+  for(const wx of [-36,37]){
+    hx.fillStyle='#0b0b0d';hx.beginPath();hx.arc(wx,-8,9,0,Math.PI*2);hx.fill();
+    hx.fillStyle='#c9ced6';hx.beginPath();hx.arc(wx,-8,4.6,0,Math.PI*2);hx.fill();
+    hx.strokeStyle='#58606d';hx.lineWidth=1.2;hx.beginPath();const a0=-t*18;
+    for(let k=0;k<3;k++){hx.moveTo(wx,-8);hx.lineTo(wx+Math.cos(a0+k*2.094)*4.4,-8+Math.sin(a0+k*2.094)*4.4);}hx.stroke();
+  }
   hx.restore();
 }
-// Contorno, color y tipografía originales de la versión anterior.
-// Único cambio: centrado exacto según píxeles visibles, no aproximaciones
-// matemáticas a la inclinación.
-function drawRollingCountText(s){
+// Cuenta 3-2-1 y GO!: idéntica en TODAS las largadas (mismo tamaño, color y posición), centrada por píxeles.
+function drawCountText(s){
   const go=s==='GO!';
-  rollDrawText(s,go?278:280,go?120:114,
-    go?'#ff4141':'#ff4135',go?'#1c1115':'#1b1013',10,true);
+  rollDrawText(s,go?250:254,go?92:100,go?'#7dff9a':'#ffe14a',go?'#0a2a12':'#10224a',9,true);
 }
 function drawHUD() {
   hx.clearRect(0, 0, HW, HH);
@@ -7040,7 +7048,7 @@ function drawHUD() {
   const low = P.time < 10 && S.mode === 'race' && Math.floor(S.t * 4) % 2 === 0;
   if (!S.freeRun) itext(String(Math.ceil(Math.max(0, P.time))), HW / 2, 46, 49, low ? '#ff4d5a' : '#ffe14a', 'center', '#10224a', 5);
   // En FREE no hay contador arriba: aprovechar ese espacio para el velocímetro.
-  drawTach(HW / 2, (S.rollBeginner && S.mode === 'countdown') ? 198 : (S.freeRun ? 155 : 198), 113);
+  drawTach(HW / 2, S.freeRun ? 155 : 198, 113);   // misma altura en la presentación y en el juego
   text('POSITION', HW - 16, 20, 17, '#ffffff', 'right', F2, 4);
   itext((S.mode === 'finish' || S.mode === 'ended' ? P.place : rank) + '/' + mpTotal(), HW - 14, 70, 52, '#27e255', 'right', '#0a2a12', 6);
   drawRadar();
@@ -7053,15 +7061,9 @@ function drawHUD() {
   if (S.mode === 'countdown') {
     if (S.rollBeginner) drawBeginnerRollingHUD();
     const n = Math.ceil(S.cd);
-    if (n > 0 && n <= 3) {
-      if (S.rollBeginner) drawRollingCountText(String(n));
-      else itext(String(n), HW / 2, 298, 124, '#ffe14a', 'center', '#10224a', 10);
-    }
+    if (n > 0 && n <= 3) drawCountText(String(n));
   }
-  else if (S.go > 0) {
-    if (S.rollBeginner) drawRollingCountText('GO!');
-    else itext('GO!', HW / 2, 330, 120, '#7dff9a', 'center', '#0a2a12', 10);
-  }
+  else if (S.go > 0) drawCountText('GO!');
   if (!S.mp && S.mode === 'finish' && S.endGoal && S.finT < SOLO_GOAL_END) soloDrawGoal(S.finT);
   else if (S.mp && S.mode === 'race' && P.finished && P.finAt != null && mpNow() - P.finAt < GOAL_END) drawGoal(mpNow() - P.finAt);
 }
@@ -7091,23 +7093,42 @@ const TO_OFF = 0;
 const SOLO_END_RES0 = 8.0, SOLO_END_RES1 = 11.6;
 const SOLO_END_GO0 = 9.0, SOLO_END_TOTAL = 16.8, SOLO_GOAL_END = 7.6;
 const SOLO_TO_OFF = SOLO_END_RES0 - 0.3;
-function soloDrawGoal(t) {
-  const k = clamp(t / 0.4, 0, 1), sc = 1 + (1 - k) * 2.2 + Math.sin(t * 7) * 0.02;
-  hx.globalAlpha = k * (t > SOLO_GOAL_END - 0.5 ? clamp((SOLO_GOAL_END - t) / 0.5, 0, 1) : 1);
-  hx.save(); hx.translate(HW / 2, HH * 0.5); hx.scale(sc, sc);
-  itext('GOAL', 0, 44, 150, '#ffd200', 'center', '#d1121b', 12);
+/* GOAL: las letras llegan desde lejos en el orden O-L-G-A (chicas, en el horizonte), se acercan, se cruzan entre sí
+   y terminan formando G-O-A-L. Se usa igual en solo y en multijugador. */
+function goalLetters(t, endAt) {
+  const APP = 3.2;                       // segundos que tardan en llegar y acomodarse
+  const fa = t > endAt - 0.5 ? clamp((endAt - t) / 0.5, 0, 1) : 1;
+  hx.save(); hx.globalAlpha = clamp(t / 0.12, 0, 1) * fa;
+  hx.translate(HW / 2, HH * 0.5);
+  const SZ = 150, FIN = 'GOAL', START = 'OLGA';
+  hx.font = '400 ' + SZ + 'px ' + F1;
+  const wd = {}; for (const ch of 'GOAL') wd[ch] = hx.measureText(ch).width;
+  const lay = str => { let tot = 0; for (const ch of str) tot += wd[ch]; let x = -tot / 2; const o = {}; for (const ch of str) { o[ch] = x + wd[ch] / 2; x += wd[ch]; } return o; };
+  const sx = lay(START), ex = lay(FIN);
+  if (t >= APP) {
+    const sc = 1 + Math.sin(t * 7) * 0.02;
+    hx.scale(sc, sc); itext('GOAL', 0, 44, SZ, '#ffd200', 'center', '#d1121b', 12);
+  } else {
+    // Las letras vienen "del fondo": arrancan chiquitas (O arriba a la izquierda, L arriba a la derecha, G y A más o menos al centro,
+    // una a cada lado), se acercan creciendo y se acomodan formando GOAL en grande.
+    const p = t / APP, e = 1 - Math.pow(1 - p, 1.6);
+    const far = { O: [-385, -170], L: [385, -170], G: [-370, 20], A: [370, 20] };   // posición lejana en pantalla (0,0 = centro)
+    const sc = 1 / (1 + 11 * (1 - e));                              // perspectiva: 0.1 al fondo -> 1.0 cerca
+    const mv = Math.pow(e, 1.15);                                  // el desplazamiento va un poco atrás del crecimiento
+    for (const ch of 'GOAL') {
+      const fx = ex[ch], x = far[ch][0] + (fx - far[ch][0]) * mv, y = 44 + far[ch][1] * (1 - mv);
+      hx.save(); hx.translate(x, y); hx.scale(sc, sc);
+      itext(ch, 0, 0, SZ, '#ffd200', 'center', '#d1121b', 12);
+      hx.restore();
+    }
+  }
   hx.restore(); hx.globalAlpha = 1;
 }
+function soloDrawGoal(t) { goalLetters(t, SOLO_GOAL_END); }
 
 function endClock() { if (S.finishRollPending) return null; return S.mode === 'timeout' ? S.finT + (S.mp ? TO_OFF : SOLO_TO_OFF) : (S.mode === 'finish' ? S.finT : null); }
 function tw(str, size) { hx.save(); hx.font = '400 ' + size + 'px ' + F1; const w = hx.measureText(str).width; hx.restore(); return w; }
-function drawGoal(t) {
-  const k = clamp(t / 0.4, 0, 1), sc = 1 + (1 - k) * 2.2 + Math.sin(t * 7) * 0.02;
-  hx.globalAlpha = k * (t > GOAL_END - 0.5 ? clamp((GOAL_END - t) / 0.5, 0, 1) : 1);
-  hx.save(); hx.translate(HW / 2, HH * 0.5); hx.scale(sc, sc);
-  itext('GOAL', 0, 44, 150, '#ffd200', 'center', '#d1121b', 12);
-  hx.restore(); hx.globalAlpha = 1;
-}
+function drawGoal(t) { goalLetters(t, GOAL_END); }
 let resCache = null;
 function endTimes() {
   // Tiempo total de carrera y mejor vuelta (si no llegó a completar una, se muestra sin dato).
