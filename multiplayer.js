@@ -90,7 +90,7 @@
       };
 
       ws.addEventListener('open', () => {
-        try { send({ type: 'join', room: roomName, protocol: 32 }); }
+        try { send({ type: 'join', room: roomName, protocol: 35 }); }
         catch (err) { if (!completed) { completed = true; reject(err); } }
       });
       ws.addEventListener('message', event => {
@@ -133,7 +133,7 @@
               typeof message.cars !== 'object') return;
           lastSnapshotTick = message.tick;
           for (const [id, pose] of Object.entries(message.cars)) {
-            if (!Array.isArray(pose) || pose.length < 12 || !pose.slice(0, 9).every(Number.isFinite)) continue;
+            if (!Array.isArray(pose) || pose.length < 21 || !pose.slice(0, 21).every(Number.isFinite)) continue;
             if (id === selfId) {
               ownPose = { p: pose.slice(), tick: message.tick, serverNow: message.serverNow };
             } else {

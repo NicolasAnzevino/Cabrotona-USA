@@ -20,6 +20,25 @@ ROOT = Path(__file__).resolve().parent
 PORT = int(os.getenv("PORT", "10000"))
 ROOM_RE = re.compile(r"^cab-[a-z0-9]{3,8}$")
 MAX_PLAYERS = 8
+# Índices MP_LIVERIES del cliente: 1=azul, 0=rojo, 2=amarillo...
+# El color es una reserva por sala, independiente del número fijo de asiento.
+LIVERY_ORDER = (1, 0, 2, 3, 4, 5, 6, 7)
+
+def next_livery(room, preferred=None, exclude=None):
+    used = {st["presence"]["l"] for pid, st in room.items()
+            if pid != exclude and type(st["presence"].get("l")) is int}
+    if preferred is None:
+        # Nuevos participantes: azul, rojo, amarillo... sin importar el número de asiento.
+        return next((c for c in LIVERY_ORDER if c not in used), None)
+    if preferred not in LIVERY_ORDER:
+        return None
+    if preferred not in used:
+        return preferred
+    # Si el auto deseado ya está ocupado, elegir el anterior que esté libre.
+    pos = LIVERY_ORDER.index(preferred)
+    return next((LIVERY_ORDER[(pos - step) % len(LIVERY_ORDER)]
+                 for step in range(1, len(LIVERY_ORDER)+1)
+                 if LIVERY_ORDER[(pos - step) % len(LIVERY_ORDER)] not in used), None)
 MAX_ROOMS = 200
 MAX_JSON_BYTES = 4096
 START_TIME = 64.0
@@ -28,11 +47,12 @@ INTRO_SECONDS = 4.2
 COUNTDOWN_SECONDS = 3.12
 MAX_LAPS = 4   # BEGINNER multiplayer: cuatro vueltas, igual que Arcade
 FINISH_GRACE = 2.0
-PROTOCOL = 32
+PROTOCOL = 35
 SIM_DT = 1.0 / 60.0
-SNAPSHOT_DT = 1.0 / 30.0  # 30 posiciones compartidas por segundo; física a 60 Hz
+SNAPSHOT_DT = 1.0 / 40.0  # 40 snapshots/s; simulación autoritativa a 60 Hz
 CAR_L, CAR_W, WALL = 4.9, 2.1, 16.6
 MAXV, ACC, BRAKE, PACE = 83.3, 19.0, 36.0, 34.0
+CPU_TOTAL = 24  # misma parrilla total que Arcade
 GA = (2.2, 1.5, 1.15, 0.95)
 GM = (26.0, 47.0, 65.0, 83.3)
 TRACK_LENGTH = 3099.201184824959
@@ -142,6 +162,53 @@ def curve_at(dist):
     return k, b
 
 
+# La geometría de boxes existe en el cliente tanto para Arcade como para
+# multiplayer. La simulación autoritativa debe usar exactamente los mismos
+# límites: rampa de acceso, separador físico, calle de boxes y salida.
+PIT_IN0, PIT_IN1 = -290.0, -190.0
+PIT_EX0, PIT_EX1 = 130.0, 330.0
+PIT_OUT, PIT_SEP = 31.2, 17.6
+
+
+def pit_rel(dist):
+    return (dist + TRACK_LENGTH / 2) % TRACK_LENGTH - TRACK_LENGTH / 2
+
+
+def pit_smooth(u):
+    u = clamp(u, 0.0, 1.0)
+    return u * u * (3 - 2 * u)
+
+
+def pit_outer(dist):
+    r = pit_rel(dist)
+    if r < PIT_IN0 or r > PIT_EX1:
+        return WALL
+    if r < PIT_IN1:
+        return WALL + (PIT_OUT - WALL) * pit_smooth((r - PIT_IN0) / (PIT_IN1 - PIT_IN0))
+    if r <= PIT_EX0:
+        return PIT_OUT
+    return WALL + (PIT_OUT - WALL) * (1 - pit_smooth((r - PIT_EX0) / (PIT_EX1 - PIT_EX0)))
+
+
+def pit_limits(dist, d):
+    """Centro del auto permitido: pista y boxes separados por hormigón VISIBLE."""
+    r = pit_rel(dist)
+    if PIT_IN1 <= r < PIT_EX0:
+        # El muro separa lateralmente ambas calles: no atraviesa el hormigón.
+        if d > PIT_SEP:
+            return PIT_SEP + CAR_W / 2, PIT_OUT - CAR_W / 2
+        return -WALL + CAR_W / 2, WALL - CAR_W / 2
+    # En la entrada y en la salida no hay muro intermedio; son rampas abiertas.
+    if PIT_IN0 <= r < PIT_IN1 or PIT_EX0 <= r <= PIT_EX1:
+        return -WALL + CAR_W / 2, pit_outer(dist) - CAR_W / 2
+    return -WALL + CAR_W / 2, WALL - CAR_W / 2
+
+
+def pit_soft(dist):
+    r = pit_rel(dist)
+    return PIT_IN1 - 7 <= r <= PIT_IN1 + 12
+
+
 def grid(k):
     right = k % 2
     return {"dist": 24 - (k // 2) * 18 + (6 if right else 0),
@@ -149,7 +216,7 @@ def grid(k):
 
 
 def start_sim(s):
-    cpu_count = max(0, 20 - len(s["ord"])) if s["cpu"] else 0
+    cpu_count = max(0, CPU_TOTAL - len(s["ord"])) if s["cpu"] else 0
     s["sim"] = {}
     s["controls"] = {}
     s["sim_tick"] = 0
@@ -161,9 +228,16 @@ def start_sim(s):
                          "v": PACE, "psi": 0.0, "phi": 0.0, "steer": 0.0,
                          "gear": 1, "shift": 0.0, "lap": 0, "finished": False,
                          "hit": 0, "hit_side": 0, "hit_cd": 0.0, "ack": 0,
-                         "wall_cd": 0.0, "wall_seq": 0, "wall_mask": 0}
+                         "wall_cd": 0.0, "wall_seq": 0, "wall_mask": 0,
+                          "wall_fx": 0.0, "yaw_off": 0.0,
+                          "drift": 0.0, "drift_t": 0.0, "drift_dir": 0,
+                          "drift_heat": 0.0, "drift_cool": 0.0,
+                          "drift_brake": False, "drift_prev": 0.0,
+                          "drift_window": 0.0, "drift_shift_window": 0.0,
+                          "drift_flick_window": 0.0, "gear_kick": 0.0}
         s["controls"][pid] = {"gas": False, "brake": False, "steer": 0.0,
-                              "gear": 1, "seq": 0, "received": 0.0}
+                              "gear": 1, "seq": 0, "received": 0.0,
+                               "gas_a": 0.0, "brake_a": 0.0, "analog": False}
         s["last_progress"][pid] = g["dist"]
 
 
@@ -172,9 +246,9 @@ def cpu_poses(s, elapsed):
     if not s["cpu"]:
         return []
     result = []
-    for i in range(max(0, 20 - len(s["ord"]))):
+    for i in range(max(0, CPU_TOTAL - len(s["ord"]))):
         g = grid(i)
-        speed = 42.0 + (i % 8) * 2.2
+        speed = 59.0 + (i % 8) * 2.35
         d = clamp(g["d"] + math.sin(elapsed * 0.34 + i * 1.7) * .8, -11.5, 11.5)
         result.append((g["dist"] + speed * elapsed, d, speed))
     return result
@@ -222,7 +296,7 @@ def resolve_contact(a, b, dt, b_is_cpu=False):
         sign = 1 if lat >= 0 else -1
         displacement = CAR_W + .04 - dy
         if b_is_cpu:
-            a["d"] = clamp(a["d"] - sign * displacement, -WALL + CAR_W / 2, WALL - CAR_W / 2)
+            a["d"] -= sign * displacement
         else:
             a["d"] -= sign * displacement * .5
             b["d"] += sign * displacement * .5
@@ -233,13 +307,13 @@ def resolve_contact(a, b, dt, b_is_cpu=False):
         if not b_is_cpu:
             b["hit_side"] = 2
     for st in ([a] if b_is_cpu else [a, b]):
-        limit = WALL - CAR_W / 2
-        if abs(st["d"]) > limit:
-            sign = 1 if st["d"] > 0 else -1
-            # Contact with the physical barrier, following the shove from a car.
-            penetration_speed = (abs(st["d"]) - limit) / max(dt, .001)
+        left, right = pit_limits(st["dist"], st["d"])
+        if st["d"] < left or st["d"] > right:
+            sign = 1 if st["d"] > right else -1
+            # El choque con otro corredor NO debe cerrar la calle de boxes.
+            penetration_speed = ((st["d"] - right) if sign > 0 else (left - st["d"])) / max(dt, .001)
             mark_wall_impact(st, sign, penetration_speed)
-        st["d"] = clamp(st["d"], -limit, limit)
+        st["d"] = clamp(st["d"], left, right)
         if st["hit_cd"] <= 0:
             st["hit"] += 1
             st["hit_cd"] = 0.32
@@ -268,17 +342,80 @@ def mark_wall_impact(st, sign, into):
     st["wall_seq"] += 1
 
 
+def drift_step(st, steer_in, brake, brake_a, gas, trans, dt):
+    """Server-authoritative analogue of the Arcade Daytona drift state machine."""
+    for field in ("drift_cool", "drift_window", "drift_shift_window", "drift_flick_window"):
+        st[field] = max(0.0, st[field] - dt)
+    speed, steer = st["v"], st["steer"]
+    turn = abs(steer)
+    braking = brake and brake_a > .42
+    if braking and not st["drift_brake"] and speed > 40:
+        st["drift_window"] = .30
+    st["drift_brake"] = braking
+    flick = (trans == "manual" and speed > 53 and abs(st["drift_prev"]) > .75
+             and abs(steer_in) > .75 and st["drift_prev"] * steer_in < 0)
+    if flick:
+        st["drift_flick_window"] = .26
+    flick_ready = (trans == "manual" and st["drift_flick_window"] > 0
+                   and steer * steer_in > .40)
+    if (st["drift"] <= .01 and st["drift_cool"] <= 0 and speed >= 38
+        and turn >= .38 and
+        ((st["drift_window"] > 0 and turn >= .44)
+         or (trans == "manual" and st["drift_shift_window"] > 0 and speed >= 42)
+         or flick_ready)):
+        st["drift"] = .28
+        st["drift_t"] = 0.0
+        st["drift_dir"] = 1 if steer > 0 else -1
+        st["drift_window"] = st["drift_shift_window"] = st["drift_flick_window"] = 0.0
+    st["drift_prev"] = steer_in
+    if st["drift"] > 0:
+        st["drift_t"] += dt
+        same = steer * st["drift_dir"] > .17
+        counter = steer * st["drift_dir"] < -.19
+        leaving = (counter or speed < 29 or st["drift_t"] > 5.5
+                   or (st["drift_t"] > .80 and not same)
+                   or (st["drift_t"] > .95 and braking))
+        target = 0 if leaving else clamp(.54 + turn * .36 + (.03 if gas else 0), 0, .92)
+        rate = 3.2 if target > st["drift"] else 4.7 if counter else 2.7
+        st["drift"] += (target - st["drift"]) * (1 - math.exp(-dt * rate))
+        if leaving and st["drift"] < .055:
+            st["drift"] = st["drift_t"] = 0.0
+            st["drift_dir"] = 0
+            st["drift_cool"] = .35
+    if st["drift"] > .30 and steer * st["drift_dir"] >= -.19:
+        eased = steer * st["drift_dir"] < .45
+        st["drift_heat"] += dt * (.20 + .13 * turn) * (.55 if eased else 1.0)
+    else:
+        st["drift_heat"] = max(0.0, st["drift_heat"] - dt * (.55 if st["drift"] > 0 else .22))
+    if (st["drift_heat"] >= 1 or
+        (abs(st["phi"] - st["psi"]) > 1.05 and st["drift_heat"] > .75)) and st["drift"] > .30:
+        # Online recovery: server controls position and collisions, so avoid
+        # a divergent local-only cinematic tumble while preserving a penalty.
+        st["drift"] = st["drift_t"] = st["drift_heat"] = 0.0
+        st["drift_dir"] = 0
+        st["drift_cool"] = 1.2
+        st["v"] *= .80
+    return st["drift"]
+
+
 def simulate_car(st, ctrl, trans, dt, now):
     k, b = curve_at(st["dist"])
     st["hit_cd"] = max(0., st["hit_cd"] - dt)
     st["wall_cd"] = max(0., st["wall_cd"] - dt)
+    st["wall_fx"] = max(0., st["wall_fx"] - dt)
     age = now - ctrl["received"]
-    gas = ctrl["gas"] if age <= 0.30 else False
-    brake = ctrl["brake"] if age <= 0.30 else False
-    steer_in = ctrl["steer"] if age <= 0.30 else 0.0
-    rate = 3.4 if abs(steer_in) > abs(st["steer"]) and steer_in * st["steer"] >= 0 else 9.0
-    st["steer"] += clamp(steer_in - st["steer"], -rate * dt, rate * dt)
+    # Más margen frente a jitter: el cliente manda 40 inputs/s.
+    fresh = age <= .42
+    gas = ctrl["gas"] if fresh else False
+    brake = ctrl["brake"] if fresh else False
+    steer_in = ctrl["steer"] if fresh else 0.0
+    gas_a = ctrl["gas_a"] if fresh else 0.0
+    brake_a = ctrl["brake_a"] if fresh else 0.0
     v, gear = st["v"], st["gear"]
+    analog = ctrl["analog"] if fresh else False
+    growing = abs(steer_in) > abs(st["steer"]) and steer_in * st["steer"] >= 0
+    rate = (9.0 if growing else 12.0) if analog else (3.4 if growing else 9.0)
+    st["steer"] += clamp(steer_in - st["steer"], -rate * dt, rate * dt)
     if trans == "auto":
         mx = GM[gear]
         if gear < 3 and v / mx > .93:
@@ -287,73 +424,118 @@ def simulate_car(st, ctrl, trans, dt, now):
         elif gear > 0 and v / GM[gear - 1] < .62:
             gear -= 1
     else:
-        # Arcade manual: cambio de marcha con 0,10 s de corte de potencia.
         chosen = int(ctrl["gear"])
         if chosen != gear:
-            # La subida bien sincronizada en Arcade regala un pequeño impulso.
             if chosen == gear + 1 and .85 < v / GM[gear] < 1.03:
                 v += 1.4
-            st["shift"] = .10
+            if chosen < gear and chosen <= 1 and v > 42:
+                st["drift_shift_window"] = .72
+                st["gear_kick"] = .72
+            elif chosen == 3:
+                st["gear_kick"] = 0.0
+            st["shift"] = .045 if st["drift"] > .12 or st["gear_kick"] > 0 else .10
         gear = chosen
-        limit = GM[gear] * (1.05 if gear == 3 else 1.0)
-        if gear < 3 and v > limit:
-            v = max(limit, v - 34 * dt)
     st["gear"] = gear
-    # La cuarta marcha manual de Arcade admite 5 % más de revoluciones.
-    max_gear_speed = GM[gear] * (1.05 if trans == "manual" and gear == 3 else 1.0)
-    rpm = v / max_gear_speed
-    if st["shift"] > 0:
-        st["shift"] -= dt
-    slipping = brake and v > 27 and abs(st["steer"]) > .20
+    st["gear_kick"] = max(0., st["gear_kick"] - dt)
+    gear_flick = trans == "manual" and st["gear_kick"] > 0 and gear < 3 and v > GM[gear]
+    if trans == "manual" and not gear_flick and gear < 3 and v > GM[gear]:
+        v = max(GM[gear], v - 34 * dt)
+    st["v"] = v
+    gearmax = GM[gear] * (1.03 if trans == "manual" and gear == 3 else 1.)
+    rpm = v / gearmax
+    st["shift"] = max(0., st["shift"] - dt)
+    drift = drift_step(st, steer_in, brake, brake_a, gas, trans, dt)
+    v = st["v"]
+    slipping = brake and brake_a > .5 and v > 27 and abs(st["steer"]) > .20
     if gas:
-        power = .55 + rpm * 1.5 if rpm < .3 else (1.0 if rpm < .88 else max(0., (1 - rpm) / .12))
+        power = .55 + rpm * 1.5 if rpm < .3 else 1.0 if rpm < .88 else max(0., (1 - rpm) / .12)
         if trans == "manual" and rpm < .5:
-            floor = (.55, .3, .12, .05)[gear]
-            power = floor + (1 - floor) * (rpm / .5) ** 1.5
+            floor = (.55, .30, .12, .05)[gear]
+            power = floor + (1. - floor) * (rpm / .5) ** 1.5
         acc = ACC * GA[gear] * power * (.15 if st["shift"] > 0 else 1.)
         if rpm >= 1 and gear < 3:
             acc = 0.
-        if gear < 3 and rpm > 1:
+        if gear < 3 and rpm > 1 and not gear_flick:
             acc -= ACC * .8
+        if gas_a < .98:
+            if acc > 0:
+                acc *= gas_a
+            if v > GM[3] * (.2 + .8 * gas_a):
+                acc = min(acc, -ACC * .35)
     else:
         acc = -ACC * .35
     if brake:
-        acc = -BRAKE
+        acc = -BRAKE * max(.2, brake_a)
     cap = 28 + 9.5 * abs(math.sin(b))
     if brake:
         cap *= .65 if slipping else .78
     if gas and gear < 2 and v > 12:
         cap *= .85
     max_turn = cap / max(v, 12.)
-    omega = st["steer"] * max_turn * .98 + (1 - abs(st["steer"])) * (-1.7 if slipping else -3.2) * (st["phi"] - st["psi"])
+    lsx = min(1., v / 9.)
+    lsw = lsx * lsx * (3 - 2 * lsx)
+    omega = (st["steer"] * max_turn * .98 * lsw
+             + (1 - abs(st["steer"])) * (-1.35 if drift > .05 else -1.7 if slipping else -3.2)
+             * (st["phi"] - st["psi"]))
+    st["yaw_off"] += (st["steer"] * .14 * (1 - lsw) - st["yaw_off"]) * (1 - math.exp(-3 * dt))
+    if lsw < 1:
+        omega += (1 - lsw) * 7 * (st["yaw_off"] - (st["phi"] - st["psi"]))
     if v > 35:
         if brake:
             omega += st["steer"] * .45 * min(1., v / 60.)
         elif not gas:
             omega += st["steer"] * .24
-    slip = st["phi"] - st["psi"]
-    grip = clamp((2.6 if slipping else 7.) * slip, -max_turn, max_turn)
     u = v * math.cos(st["psi"])
+    slip = st["phi"] - st["psi"]
+    gw = clamp(drift / .5, 0, 1)
+    grip_rate = (2.6 if slipping else 7.) * (1 - gw) + 1.15 * gw
+    d_lim = max_turn * (1 + .12 * drift)
+    grip = clamp(grip_rate * slip, -d_lim, d_lim) * lsw
+    if drift > .05:
+        w = clamp((drift - .05) / .40, 0, 1)
+        ramp = clamp(drift / .80, 0, 1)
+        rate_t = max_turn * 1.12 * (.50 + .50 * max(abs(st["steer"]), .45)) * lsw
+        heat = clamp((st["drift_heat"] - .6) / .4, 0, 1)
+        want = st["drift_dir"] * clamp(
+            rate_t / grip_rate * (1 + 2.4 * heat ** 1.4),
+            0, .46 * (1 + .3 * clamp(st["drift_heat"], 0, 1) ** 2) + heat ** 1.5) * ramp
+        kick = st["drift_dir"] * 1.7 * (1 - st["drift_t"] / .18) if st["drift_t"] < .18 else 0
+        om_d = grip + 7.5 * (want - slip) + kick
+        omega = omega * (1 - w) + om_d * w
     st["phi"] += (omega + k * u) * dt
     st["psi"] += (grip + k * u) * dt
     delta = st["phi"] - st["psi"]
-    if abs(delta) > .78:
-        st["phi"] = st["psi"] + math.copysign(.78, delta)
-    acc -= abs(math.sin(st["phi"] - st["psi"])) * v * 1.3
+    heat = clamp((st["drift_heat"] - .6) / .4, 0, 1)
+    slip_lim = .78 + (.9 * heat if drift > .05 else 0)
+    if abs(delta) > slip_lim:
+        st["phi"] = st["psi"] + math.copysign(slip_lim, delta)
+    sideways_drag = 1.3 * (1 - drift) + .22 * drift
+    acc -= abs(math.sin(st["phi"] - st["psi"])) * v * sideways_drag
     st["v"] = clamp(v + acc * dt, 0., MAXV * 1.12)
     st["dist"] += st["v"] * math.cos(st["psi"]) * dt / max(.3, 1 + k * st["d"])
     st["d"] += st["v"] * math.sin(st["psi"]) * dt
-    wall = WALL - CAR_W / 2
-    if abs(st["d"]) > wall:
-        sign = 1 if st["d"] > 0 else -1
-        into = max(0., st["v"] * math.sin(st["psi"]) * sign)
-        st["d"] = sign * wall
+    left, right = pit_limits(st["dist"], st["d"])
+    if st["d"] < left or st["d"] > right:
+        sign = 1 if st["d"] > right else -1
+        rel = pit_rel(st["dist"])
+        # Punta del separador: igual que el Arcade, sin golpe ficticio al
+        # entrar suavemente en una de las dos calles. No activa ningún servicio.
+        softened = (PIT_IN1 <= rel < PIT_EX0 and pit_soft(st["dist"])) or (sign > 0 and pit_soft(st["dist"]))
+        into = 0.0 if softened else max(0., st["v"] * math.sin(st["psi"]) * sign)
+        st["d"] = right if sign > 0 else left
         if into > 0:
             mark_wall_impact(st, sign, into)
-            st["v"] = max(0., st["v"] - into * .55 - st["v"] * .03)
-            st["psi"] *= -.15
-            st["phi"] = st["psi"] + (st["phi"] - st["psi"]) * .4
-            st["steer"] *= .5
+            st["v"] = max(0., st["v"] - into * .85 - st["v"] * .06)
+            direction = 1 if round(st["psi"] / math.pi) % 2 == 0 else -1
+            base = round(st["psi"] / math.pi) * math.pi
+            if st["wall_fx"] <= 0:
+                st["wall_fx"] = .28
+                st["phi"] -= direction * sign * clamp(.05 + into * .012, .06, .26)
+                st["psi"] = base - direction * sign * min(.14, .03 + into * .01)
+            elif math.sin(st["psi"]) * sign > 0:
+                st["psi"] = base
+            if into > 3.2:
+                st["steer"] *= .5
         else:
             st["v"] *= 1 - .8 * dt
     st["dist"] = max(0., st["dist"])
@@ -411,7 +593,9 @@ def sim_snapshot(s):
                 pid: [q(st["dist"]), q(st["d"]), q(st["v"]), q(st["psi"]),
                       q(st["phi"]), st["lap"], int(st["finished"]), 0,
                       st["gear"], st["ack"], st["hit"], st["hit_side"],
-                       st["wall_seq"], st["wall_mask"]]
+                       st["wall_seq"], st["wall_mask"], q(st["drift"]),
+                       st["drift_dir"], q(st["drift_t"]), q(st["drift_heat"]),
+                       q(st["gear_kick"]), q(st["steer"]), q(st["shift"])]
                 for pid, st in s["sim"].items()}}
 
 
@@ -443,6 +627,21 @@ async def handle_command(room_name, peer_id, data):
             return
         s["ready"][peer_id] = data.get("value") is True
         await publish_state(room_name)
+    elif cmd == "livery":
+        # No se puede duplicar el color: reserva atómica y autoritativa.
+        if s["phase"] != "lobby":
+            return
+        requested = data.get("value")
+        if type(requested) is not int or requested not in LIVERY_ORDER:
+            return
+        actual = next_livery(room, requested, exclude=peer_id)
+        if actual is None:
+            return
+        old = room[peer_id]["presence"].get("l")
+        if old != actual:
+            room[peer_id]["presence"]["l"] = actual
+            await relay(room_name, {"type": "peer_presence", "id": peer_id,
+                                    "patch": {"l": actual}})
     elif cmd == "cpu":
         if s["phase"] != "lobby" or peer_id != s["host"]:
             return
@@ -503,7 +702,7 @@ async def websocket_handler(request):
             typ = data.get("type")
             if typ == "join" and room_name is None:
                 if data.get("protocol") != PROTOCOL:
-                    await ws.send_json({"type": "error", "message": "La sala usa Cabrotona USA v32. Recargá el juego."})
+                    await ws.send_json({"type": "error", "message": "La sala usa Cabrotona USA v35. Recargá el juego."})
                     break
                 name = data.get("room", "")
                 if not isinstance(name, str) or not ROOM_RE.fullmatch(name):
@@ -524,7 +723,11 @@ async def websocket_handler(request):
                 used_slots = {state["slot"] for state in room.values()}
                 slot = next(n for n in range(1, MAX_PLAYERS + 1) if n not in used_slots)
                 previous = [peer_view(pid, state) for pid, state in room.items()]
-                room[peer_id] = {"ws": ws, "slot": slot, "presence": {}, "seq": 0}
+                color = next_livery(room)
+                if color is None:
+                    await ws.send_json({"type": "error", "message": "No quedan autos libres."})
+                    break
+                room[peer_id] = {"ws": ws, "slot": slot, "presence": {"l": color}, "seq": 0}
                 if name not in sessions:
                     sessions[name] = new_session(peer_id)
                 await ws.send_json({"type": "joined", "id": peer_id,
@@ -535,7 +738,7 @@ async def websocket_handler(request):
             elif typ == "presence" and room_name and peer_id in rooms.get(room_name, {}):
                 now = time.monotonic()
                 last_msg_times = [t for t in last_msg_times if now - t < 1.0]
-                if len(last_msg_times) >= 40:
+                if len(last_msg_times) >= 65:
                     continue
                 last_msg_times.append(now)
                 update = clean_presence(data.get("patch"))
@@ -548,7 +751,9 @@ async def websocket_handler(request):
                     update.pop("n", None)
                     update.pop("t", None)
                     update.pop("c", None)
-                # Las posiciones de clientes NO son autoridad en v32.
+                # La librea y las posiciones son autoritativas: ignorar peticiones directas.
+                update.pop("l", None)
+                # Las posiciones de clientes NO son autoridad en v35.
                 update.pop("p", None)
                 state["presence"].update(update)
                 # Host flag and racing phase are owned by the server.
@@ -575,10 +780,17 @@ async def websocket_handler(request):
                 # dejaría de responder para siempre después del mensaje 40.
                 t_input = time.monotonic()
                 last_msg_times = [t for t in last_msg_times if t_input - t < 1.0]
-                if len(last_msg_times) >= 40:
+                if len(last_msg_times) >= 65:
                     continue
                 last_msg_times.append(t_input)
-                ctrl.update(seq=seq, gas=data.get("gas") is True, brake=data.get("brake") is True,
+                gas = data.get("gas") is True
+                brake = data.get("brake") is True
+                gas_a = data.get("gasA")
+                brake_a = data.get("brakeA")
+                gas_a = clamp(float(gas_a), 0, 1) if type(gas_a) in (int, float) and math.isfinite(gas_a) else float(gas)
+                brake_a = clamp(float(brake_a), 0, 1) if type(brake_a) in (int, float) and math.isfinite(brake_a) else float(brake)
+                ctrl.update(seq=seq, gas=gas, brake=brake,
+                            gas_a=gas_a, brake_a=brake_a, analog=data.get("analog") is True,
                             steer=clamp(steer, -1, 1), gear=int(clamp(gear, 0, 3)),
                             received=time.monotonic())
                 s["sim"][peer_id]["ack"] = seq
